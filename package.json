@@ -10,7 +10,7 @@
     "affected:test": "nx affected --target=test --base=origin/main"
   },
   "devDependencies": {
-    "nx": "22.7.0"
+    "nx": "22.7.7"
   },
   "pnpm": {
     "onlyBuiltDependencies": [
