@@ -1,0 +1,107 @@
+syntax = "proto3";
+
+package fintech.gateway.v1;
+
+import "google/protobuf/timestamp.proto";
+
+enum OutboundTransferState {
+  OUTBOUND_TRANSFER_STATE_UNSPECIFIED = 0;
+  OUTBOUND_TRANSFER_STATE_REQUESTED = 1;
+  OUTBOUND_TRANSFER_STATE_RESERVED = 2;
+  OUTBOUND_TRANSFER_STATE_IN_FLIGHT = 3;
+  OUTBOUND_TRANSFER_STATE_COMMITTING = 4;
+  OUTBOUND_TRANSFER_STATE_COMPENSATING = 5;
+  OUTBOUND_TRANSFER_STATE_MANUAL_REVIEW = 6;
+  OUTBOUND_TRANSFER_STATE_SETTLED = 7;
+  OUTBOUND_TRANSFER_STATE_FAILED = 8;
+  OUTBOUND_TRANSFER_STATE_CANCELLED = 9;
+}
+
+enum ManualResolution {
+  MANUAL_RESOLUTION_UNSPECIFIED = 0;
+  MANUAL_RESOLUTION_COMMIT = 1;
+  MANUAL_RESOLUTION_COMPENSATE = 2;
+}
+
+message TransferHistoryRecord {
+  string event_type = 1;
+  google.protobuf.Timestamp occurred_at = 2;
+  bytes details = 3;
+}
+
+message OutboundTransfer {
+  string transfer_id = 1;
+  string tenant_id = 2;
+  string idempotency_key = 3;
+  string user_account_id = 4;
+  // Decimal as string (NUMERIC(19,4) scale).
+  string amount = 5;
+  string currency = 6;
+  string country = 7;
+  string destination_kind = 8;
+  string destination_token = 9;
+  OutboundTransferState state = 10;
+  string reserve_tx_id = 11;
+  string commit_tx_id = 12;
+  string compensate_tx_id = 13;
+  string bank_ref = 14;
+  string next_action = 15;
+  string last_error = 16;
+  google.protobuf.Timestamp created_at = 17;
+  google.protobuf.Timestamp updated_at = 18;
+  repeated TransferHistoryRecord history = 19;
+}
+
+message InitiateOutboundTransferRequest {
+  string idempotency_key = 1;
+  string user_account_id = 2;
+  // Decimal as string. Must be strictly positive.
+  string amount = 3;
+  string currency = 4;
+  string country = 5;
+  string destination_kind = 6;
+  string destination_token = 7;
+}
+
+message InitiateOutboundTransferResponse {
+  string transfer_id = 1;
+  OutboundTransferState state = 2;
+  bool replayed = 3;
+}
+
+message GetOutboundTransferRequest {
+  string transfer_id = 1;
+}
+
+message GetOutboundTransferResponse {
+  OutboundTransfer transfer = 1;
+}
+
+message ResolveManualReviewRequest {
+  string transfer_id = 1;
+  // Deduplication UUID for the operator signal.
+  string event_id = 2;
+  ManualResolution resolution = 3;
+  string reason = 4;
+}
+
+message ResolveManualReviewResponse {
+  bool accepted = 1;
+}
+
+message CancelOutboundTransferRequest {
+  string transfer_id = 1;
+  string reason = 2;
+}
+
+message CancelOutboundTransferResponse {
+  bool cancelled = 1;
+}
+
+// GatewayService orchestrates outbound interbank transfers.
+service GatewayService {
+  rpc InitiateOutboundTransfer(InitiateOutboundTransferRequest) returns (InitiateOutboundTransferResponse);
+  rpc GetOutboundTransfer(GetOutboundTransferRequest) returns (GetOutboundTransferResponse);
+  rpc ResolveManualReview(ResolveManualReviewRequest) returns (ResolveManualReviewResponse);
+  rpc CancelOutboundTransfer(CancelOutboundTransferRequest) returns (CancelOutboundTransferResponse);
+}

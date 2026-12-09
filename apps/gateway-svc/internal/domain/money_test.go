@@ -26,14 +26,41 @@ func TestAmount_IsZero(t *testing.T) {
 	}
 }
 
+func TestAmount_IsPositive(t *testing.T) {
+	cases := []struct {
+		in  Amount
+		out bool
+	}{
+		{"1", true},
+		{"0.0001", true},
+		{"100.0000", true},
+		{"", false},
+		{"0", false},
+		{"0.0000", false},
+		{"-10.00", false},
+		{"+10.00", false},
+		{"abc", false},
+		{".5", false},
+		{"5.", false},
+		{"1.2.3", false},
+	}
+	for _, tc := range cases {
+		t.Run(string(tc.in), func(t *testing.T) {
+			if got := tc.in.IsPositive(); got != tc.out {
+				t.Fatalf("IsPositive: got %v, want %v", got, tc.out)
+			}
+		})
+	}
+}
+
 func TestCurrency_Valid(t *testing.T) {
 	cases := []struct {
 		in  Currency
 		out bool
 	}{
 		{"USD", true},
+		{"SGD", true},
 		{"EUR", true},
-		{"GBP", true},
 		{"", false},
 		{"US", false},
 		{"USDD", false},

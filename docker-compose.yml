@@ -92,5 +92,32 @@ services:
           memory: 768M
           cpus: '2.0'
 
+  # Temporal CLI dev server — embeds Temporal Server, SQLite persistence, and
+  # Web UI in one container for gateway-svc saga orchestration.
+  temporal:
+    image: temporalio/temporal:1.10.2
+    container_name: gateway-temporal
+    command:
+      - server
+      - start-dev
+      - --ip
+      - 0.0.0.0
+      - --ui-port
+      - "8233"
+    ports:
+      - "7233:7233"  # Temporal gRPC frontend
+      - "8233:8233"  # Temporal Web UI
+    healthcheck:
+      test: ["CMD", "temporal", "operator", "cluster", "health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: '1.0'
+
 volumes:
   pgdata:

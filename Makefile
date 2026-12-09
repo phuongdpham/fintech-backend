@@ -57,12 +57,21 @@ build:  ## Build all Go binaries via nx (whole monorepo)
 test:  ## Run all Go tests via nx (whole monorepo)
 	pnpm exec nx run-many --target=test
 
+.PHONY: test-race
+test-race:  ## Run all Go unit tests with race detector
+	CGO_ENABLED=1 go test -race -count=1 ./apps/gateway-svc/... ./apps/ledger-svc/... ./libs/go/finance/... ./libs/go/kafkautil/... ./libs/go/logger/... ./libs/go/proto-gen/...
+
+.PHONY: test-e2e
+test-e2e:  ## Run E2E + chaos verification against live local stack (requires make up)
+	CGO_ENABLED=1 go test -tags=e2e -v -race -count=1 ./tests/e2e/...
+
 .PHONY: proto-gen
 proto-gen:  ## Regenerate gRPC stubs from shared/proto
 	cd shared/proto && buf lint && buf generate
 
 ##@ Stack (shared infra)
-.PHONY: stack-up
+.PHONY: up stack-up
+up: stack-up  ## Alias for stack-up
 stack-up: compose-up wait-postgres migrate-all  ## Bring up shared infra + apply all service migrations
 	@echo ""
 	@echo "Stack up. Run a service:  make -C apps/<svc> run-server"
@@ -81,8 +90,8 @@ stack-down:  ## Stop and DELETE the docker-compose stack (drops pgdata volume)
 	$(COMPOSE) down -v
 
 .PHONY: compose-up
-compose-up:  ## docker-compose up postgres / redis / redpanda
-	$(COMPOSE) up -d postgres redis redpanda
+compose-up:  ## docker-compose up postgres / redis / redpanda / temporal
+	$(COMPOSE) up -d postgres redis redpanda temporal
 
 .PHONY: compose-logs
 compose-logs:  ## Tail docker-compose logs

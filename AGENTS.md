@@ -1,7 +1,7 @@
 # AGENTS.md
 
 ## Scope and current reality
-- This is an Nx-managed polyglot monorepo, but only `apps/ledger-svc` is production-grade; `apps/gateway-svc` and `apps/compliance-cli` are placeholders (`README.md`, `apps/*/main.go`).
+- This is an Nx-managed polyglot monorepo housing `apps/ledger-svc` (double-entry core ledger) and `apps/gateway-svc` (outbound interbank transfer orchestration via Temporal + gRPC to `ledger-svc`).
 - Treat `apps/ledger-svc` as the canonical pattern for new backend work.
 
 ## Big picture architecture (ledger-svc)

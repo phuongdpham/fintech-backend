@@ -225,7 +225,7 @@ func (r *LedgerRepo) ExecuteTransfer(ctx context.Context, req domain.TransferReq
 		// in queue order. Each Exec() must be drained — skipping one
 		// blocks the next. defer Close releases pgx's batch state.
 		br := tx.SendBatch(ctx, batch)
-		defer br.Close()
+		defer func() { _ = br.Close() }()
 		for i := 0; i < batch.Len(); i++ {
 			if _, err := br.Exec(); err != nil {
 				return classifyBatchErr(err, i)

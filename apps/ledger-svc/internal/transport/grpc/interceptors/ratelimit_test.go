@@ -124,6 +124,17 @@ func TestRateLimit_RejectsWithoutTenant(t *testing.T) {
 	require.Equal(t, codes.Unauthenticated, st.Code())
 }
 
+func TestRateLimit_BypassesPublicMethods(t *testing.T) {
+	cfg := interceptors.DefaultRateLimitConfig()
+	cfg.PublicMethods = interceptors.DefaultPublicMethods()
+	intc := interceptors.RateLimit(cfg, silentRLLogger())
+	info := &gogrpc.UnaryServerInfo{FullMethod: "/grpc.health.v1.Health/Check"}
+
+	out, err := intc(context.Background(), "ok", info, passHandler)
+	require.NoError(t, err)
+	require.Equal(t, "ok", out)
+}
+
 func TestParseTierMap(t *testing.T) {
 	cases := []struct {
 		in   string
