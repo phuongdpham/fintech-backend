@@ -2,12 +2,6 @@ module github.com/phuongdpham/fintech/apps/ledger-svc
 
 go 1.27.0
 
-// Internal monorepo modules. go.work makes them resolvable for
-// `go build` / `go test`, but `go mod tidy` runs per-module and
-// ignores the workspace — without the replace below it tries to
-// fetch from the network and fails.
-require github.com/phuongdpham/fintech/libs/go/proto-gen v0.0.0
-
 replace github.com/phuongdpham/fintech/libs/go/proto-gen => ../../libs/go/proto-gen
 
 require (
@@ -20,8 +14,13 @@ require (
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.9.2
 	github.com/joho/godotenv v1.5.1
+	// Internal monorepo modules. go.work makes them resolvable for
+	// `go build` / `go test`, but `go mod tidy` runs per-module and
+	// ignores the workspace — without the replace below it tries to
+	// fetch from the network and fails.
+	github.com/phuongdpham/fintech/libs/go/proto-gen v0.0.0
 	github.com/prometheus/client_golang v1.23.2
-	github.com/prometheus/client_model v0.6.2
+	github.com/prometheus/client_model v0.6.3
 	github.com/redis/go-redis/v9 v9.19.0
 	github.com/stretchr/testify v1.12.1
 	go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc v0.73.0
