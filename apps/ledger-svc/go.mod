@@ -1,6 +1,6 @@
 module github.com/phuongdpham/fintech/apps/ledger-svc
 
-go 1.26.2
+go 1.27.0
 
 // Internal monorepo modules. go.work makes them resolvable for
 // `go build` / `go test`, but `go mod tidy` runs per-module and

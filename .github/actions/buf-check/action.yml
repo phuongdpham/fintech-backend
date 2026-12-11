@@ -1,0 +1,33 @@
+name: Buf Proto Lint & Generate
+description: Install pinned Buf CLI and run buf lint and buf generate.
+
+inputs:
+  buf-version:
+    description: Pinned Buf CLI version
+    required: false
+    default: '1.68.4'
+  working-directory:
+    description: Directory containing buf.yaml and buf.gen.yaml
+    required: false
+    default: shared/proto
+
+runs:
+  using: composite
+  steps:
+    - name: Setup Buf
+      shell: bash
+      env:
+        BUF_VERSION: ${{ inputs.buf-version }}
+      run: |
+        mkdir -p "$HOME/.local/bin"
+        curl -fsSL -o "$HOME/.local/bin/buf" \
+          "https://github.com/bufbuild/buf/releases/download/v${BUF_VERSION}/buf-Linux-x86_64"
+        chmod +x "$HOME/.local/bin/buf"
+        echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+    - name: Proto Lint & Generate
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        buf lint
+        buf generate

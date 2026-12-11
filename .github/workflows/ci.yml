@@ -6,30 +6,19 @@ on:
   pull_request:
     branches: [main]
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 env:
-  GO_VERSION: '1.26'
+  GO_VERSION: '1.27'
 
 jobs:
   proto:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-
-      - name: Setup Buf
-        env:
-          BUF_VERSION: '1.68.4'
-        run: |
-          mkdir -p "$HOME/.local/bin"
-          curl -fsSL -o "$HOME/.local/bin/buf" \
-            "https://github.com/bufbuild/buf/releases/download/v${BUF_VERSION}/buf-Linux-x86_64"
-          chmod +x "$HOME/.local/bin/buf"
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-
-      - name: Proto Lint & Generate
-        run: |
-          cd shared/proto
-          buf lint
-          buf generate
+      - uses: ./.github/actions/buf-check
 
   build-lint-test:
     needs: proto
@@ -41,28 +30,10 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - name: Setup Go ${{ env.GO_VERSION }}
-        uses: actions/setup-go@v6
+      - uses: ./.github/actions/setup-go-cache
         with:
           go-version: ${{ env.GO_VERSION }}
-          cache: false
-
-      - name: Cache Go module downloads
-        uses: actions/cache@v5
-        with:
-          path: ~/go/pkg/mod
-          key: go-mod-${{ runner.os }}-go${{ env.GO_VERSION }}-${{ hashFiles('**/go.sum') }}
-          restore-keys: |
-            go-mod-${{ runner.os }}-go${{ env.GO_VERSION }}-
-
-      - name: Cache Go build
-        uses: actions/cache@v5
-        with:
-          path: ~/.cache/go-build
-          key: go-build-${{ runner.os }}-go${{ env.GO_VERSION }}-${{ matrix.app }}-${{ hashFiles('**/go.sum') }}-${{ hashFiles(format('apps/{0}/**/*.go', matrix.app), 'libs/**/*.go') }}
-          restore-keys: |
-            go-build-${{ runner.os }}-go${{ env.GO_VERSION }}-${{ matrix.app }}-${{ hashFiles('**/go.sum') }}-
-            go-build-${{ runner.os }}-go${{ env.GO_VERSION }}-${{ matrix.app }}-
+          app: ${{ matrix.app }}
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v5
@@ -97,35 +68,11 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - name: Setup Go ${{ env.GO_VERSION }}
-        uses: actions/setup-go@v6
+      - id: go
+        uses: ./.github/actions/setup-go-cache
         with:
           go-version: ${{ env.GO_VERSION }}
-          cache: false
 
-      - name: Cache Go module downloads
-        uses: actions/cache@v5
+      - uses: ./.github/actions/go-vulncheck
         with:
-          path: ~/go/pkg/mod
-          key: go-mod-${{ runner.os }}-go${{ env.GO_VERSION }}-${{ hashFiles('**/go.sum') }}
-          restore-keys: |
-            go-mod-${{ runner.os }}-go${{ env.GO_VERSION }}-
-
-      - name: Cache govulncheck binary
-        uses: actions/cache@v5
-        with:
-          path: ~/go/bin/govulncheck
-          key: govulncheck-${{ runner.os }}-go${{ env.GO_VERSION }}-latest
-
-      - name: govulncheck
-        env:
-          CGO_ENABLED: '1'
-        run: |
-          if [ ! -x "$HOME/go/bin/govulncheck" ]; then
-            go install golang.org/x/vuln/cmd/govulncheck@latest
-          fi
-          for d in $(find apps libs -name go.mod -exec dirname {} \;); do
-            echo "::group::govulncheck $d"
-            (cd "$d" && "$HOME/go/bin/govulncheck" ./...)
-            echo "::endgroup::"
-          done
+          go-version: ${{ steps.go.outputs.go-version }}
