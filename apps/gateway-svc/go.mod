@@ -2,23 +2,21 @@ module github.com/phuongdpham/fintech/apps/gateway-svc
 
 go 1.27.0
 
-// Internal monorepo modules. go.work makes them resolvable for
-// `go build` / `go test`, but `go mod tidy` runs per-module and
-// ignores the workspace — without the replace below it tries to
-// fetch from the network and fails.
-require github.com/phuongdpham/fintech/libs/go/proto-gen v0.0.0
-
 require (
-	github.com/caarlos0/env/v11 v11.4.1
+	github.com/caarlos0/env/v11 v11.4.2
 	github.com/google/uuid v1.6.0
 	github.com/joho/godotenv v1.5.1
+	// Internal monorepo modules. go.work makes them resolvable for
+	// `go build` / `go test`, but `go mod tidy` runs per-module and
+	// ignores the workspace — without the replace below it tries to
+	// fetch from the network and fails.
+	github.com/phuongdpham/fintech/libs/go/proto-gen v0.0.0
 	github.com/stretchr/testify v1.12.1
 	go.temporal.io/api v1.64.4
+	go.temporal.io/sdk v1.53.0
 	google.golang.org/grpc v1.85.0
 	google.golang.org/protobuf v1.36.12
 )
-
-require go.yaml.in/yaml/v3 v3.0.6 // indirect
 
 require (
 	github.com/facebookgo/clock v0.0.0-20150410010913-600d898af40a // indirect
@@ -30,7 +28,7 @@ require (
 	github.com/nexus-rpc/sdk-go v0.8.0 // indirect
 	github.com/robfig/cron v1.2.0 // indirect
 	github.com/stretchr/objx v0.5.3 // indirect
-	go.temporal.io/sdk v1.53.0
+	go.yaml.in/yaml/v3 v3.0.6 // indirect
 	golang.org/x/net v0.64.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
