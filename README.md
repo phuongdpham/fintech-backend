@@ -18,6 +18,8 @@ flowchart LR
     Reconciler -->|Republish stale| Kafka
 ```
 
+See [docs/architecture.md](docs/architecture.md) for detailed 3-level system context, connection-pool, and failure-recovery diagrams.
+
 | Path | Responsibility |
 | --- | --- |
 | `apps/ledger-svc` | Double-entry book of record (`LedgerService`), PostgreSQL postings + hash-chained audit log, Redis idempotency, in-process outbox relay, anti-entropy reconciler |
