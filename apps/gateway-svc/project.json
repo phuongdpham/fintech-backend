@@ -23,6 +23,6 @@
       }
     }
   },
-  "implicitDependencies": ["logger", "proto-gen"],
+  "implicitDependencies": ["proto-gen"],
   "tags": ["lang:go", "scope:app"]
 }
