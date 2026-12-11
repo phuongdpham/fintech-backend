@@ -61,7 +61,7 @@ flowchart TB
 
   subgraph data["Data plane"]
     direction TB
-    PG[("PostgreSQL 18<br/>max_connections=700<br/>shared_buffers=4GB<br/>uuidv7 native")]
+    PG[("PostgreSQL 19<br/>max_connections=700<br/>shared_buffers=4GB<br/>uuidv7 + 64-bit MultiXact")]
     RD[("Redis 8<br/>SETNX idempotency fast-path<br/>fail-open on fault")]
     RP[("Redpanda — Kafka API<br/>topic: fintech.ledger.transactions")]
   end
@@ -245,7 +245,7 @@ the bound has been 0–1 s.
 | Domain (entities, ports, sentinel errors) | `internal/domain/` |
 | Config (env contract) | `internal/config/config.go` |
 | Observability (OTel + Prom) | `internal/observability/` |
-| Migrations | `migrations/001_init_ledger.up.sql`<br/>`migrations/002_audit_pending.up.sql` |
+| Migrations | `migrations/001_init_ledger.up.sql`<br/>`migrations/002_audit_pending.up.sql`<br/>`migrations/003_drop_redundant_journal_fks.up.sql` |
 | Reconciler binary | `cmd/reconciler/main.go` |
 | Server binary (DI wiring) | `cmd/server/main.go` |
 | Load harness | `cmd/loadtest/`<br/>`load/k6/{transfer,transfer-bench}.js` |

@@ -7,7 +7,7 @@ gRPC-only services; a BFF (GraphQL) will land separately.
 ## Stack pins (do not silently bump)
 
 - Go 1.27
-- PostgreSQL 18 (uses native `uuidv7()` — no pgcrypto needed)
+- PostgreSQL 19 (native `uuidv7()`, 64-bit `MultiXactOffset`, auto-scaling AIO, parallel index autovacuum)
 - Redis 8
 - Redpanda (Kafka API wire-compatible) — `confluent-kafka-go` requires `CGO_ENABLED=1`
 - Nx + pnpm + Buf

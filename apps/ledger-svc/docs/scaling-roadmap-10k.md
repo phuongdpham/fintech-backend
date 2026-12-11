@@ -16,6 +16,7 @@ async audit:           shipped (112c849)
 pool conn-release fix: shipped (dba9d5d)
 Tier 1 pool tuning:    shipped (43d86d4) — measured regression at high concurrency
 Tier 2 SendBatch:      shipped (4ca71a1) — A/B'd, +20% sustained TPS, -54ms p50
+Tier 2.5 PG 19 + FKs:  shipped (ADR 004) — verified in load-test-2026-12-11.md (0 lock waits, 0 drift)
 Tier 3 sharding:       NOT STARTED — gated on Tier 4 measurement
 Tier 4 isolation:      NOT STARTED — next concrete move
 
@@ -353,8 +354,8 @@ Implementation:
 2. New env: `DATABASE_REPLICA_URL`.
 3. Route read methods on `LedgerRepo` to `replicaPool`. Write methods
    stay on `requestPool`.
-4. Replication lag check on each read; fall back to primary if
-   lag > 100ms (or accept stale read with a header).
+4. Read-your-writes consistency via PostgreSQL 19's `WAIT FOR LSN` on
+   the standby (falling back to primary only if replay exceeds timeout).
 5. Reconciler reads also move to replica.
 
 **When to do this:** when read traffic is ≥20% of total request

@@ -11,7 +11,7 @@ flowchart LR
     GW -->|HTTP Dispatch / QueryStatus| Switch["mockswitch (:8085)"]
     GW -->|gRPC LedgerService| Ledger["ledger-svc (:9090)"]
 
-    Ledger -->|SERIALIZABLE tx + SendBatch| PG[("PostgreSQL 18")]
+    Ledger -->|SERIALIZABLE tx + SendBatch| PG[("PostgreSQL 19")]
     Ledger -->|Idempotency SETNX| Redis[("Redis 8")]
     Ledger -->|Outbox relay| Kafka[("Redpanda / Kafka")]
     Reconciler["ledger-svc reconciler"] -->|Sum-zero + stale outbox| PG
@@ -78,6 +78,7 @@ In ramping runs on the same host, `DATABASE_MAX_CONNS=250` sustained 6.5K TPS (`
 - [ADR 001: Double-Entry Locking, Isolation, and Hot-Account Scaling](docs/adr/001-double-entry-locking-and-hot-accounts.md)
 - [ADR 002: Temporal Orchestration and Stateless Gateway Idempotency](docs/adr/002-temporal-orchestration-and-stateless-idempotency.md)
 - [ADR 003: Ambiguous Bank Timeouts, Disconnected Finalization, and Reconciliation](docs/adr/003-ambiguous-timeouts-and-reconciliation.md)
+- [ADR 004: PostgreSQL 19 Upgrade and Hot-Path FK Hygiene](docs/adr/004-postgresql-19-upgrade-and-fk-hygiene.md)
 
 ## Engineering Guardrails
 

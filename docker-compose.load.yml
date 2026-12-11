@@ -9,8 +9,8 @@
 # What this overlay changes vs the dev base profile:
 #
 #   * Postgres mounts postgresql-load.conf (4GB shared_buffers, 8GB WAL
-#     ceiling, 400 max_connections, AIO 8 workers, autovacuum tuned for
-#     write-heavy workload).
+#     ceiling, 700 max_connections, PG 19 auto-scaling AIO workers,
+#     parallel index autovacuum tuned for write-heavy workload).
 #   * Resource ceilings raised to match the new workload — leaving the
 #     dev limits in place would have the OOM killer hit before the load
 #     test finishes ramping.
@@ -45,7 +45,7 @@ services:
       # Replace the dev config mount with the load profile.
       - pgdata:/var/lib/postgresql
       - ./postgresql-load.conf:/etc/postgresql/postgresql.conf
-    # Postgres 18's tuned shared_buffers (4GB) needs ≥ shared_buffers
+    # Postgres 19's tuned shared_buffers (4GB) needs ≥ shared_buffers
     # plus WAL + worker + per-conn overhead. 8GB is the floor; if
     # shared_buffers grows to 8GB later, double this too.
     deploy:
