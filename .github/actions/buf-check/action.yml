@@ -10,6 +10,10 @@ inputs:
     description: Directory containing buf.yaml and buf.gen.yaml
     required: false
     default: shared/proto
+  generated-dir:
+    description: Path (relative to repo root) to verify committed generated stubs are in sync; empty skips diff check
+    required: false
+    default: libs/go/proto-gen
 
 runs:
   using: composite
@@ -31,3 +35,15 @@ runs:
       run: |
         buf lint
         buf generate
+
+    - name: Verify Generated Stubs In Sync
+      if: inputs.generated-dir != ''
+      shell: bash
+      env:
+        GENERATED_DIR: ${{ inputs.generated-dir }}
+      run: |
+        git diff --exit-code -- "$GENERATED_DIR"
+        if [ -n "$(git ls-files --others --exclude-standard -- "$GENERATED_DIR")" ]; then
+          echo "Untracked generated files in $GENERATED_DIR; run 'make proto-gen' and commit." >&2
+          exit 1
+        fi

@@ -58,3 +58,8 @@ stateDiagram-v2
 - `AMBIGUOUS_TIMEOUT_DEBITED`
 - `AMBIGUOUS_TIMEOUT_NOT_DEBITED`
 - `AMBIGUOUS_TIMEOUT_UNKNOWN` (helper to deterministically trigger `MANUAL_REVIEW`)
+
+## Production Follow-ups
+
+- Add OpenTelemetry `otelgrpc` stats handler + Prometheus metrics listener (`:9101`) for observability parity with `ledger-svc`.
+- Enforce mTLS / service-mesh identity validation for forwarded `x-tenant-id` / `x-actor-subject` headers.

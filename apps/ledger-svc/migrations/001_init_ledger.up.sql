@@ -111,27 +111,31 @@ CREATE TABLE journal_entries (
 -- per-month physical isolation we depend on for retention).
 DO $$
 DECLARE
-    months  text[] := ARRAY['2026-05','2026-06','2026-07','2026-08','2026-09','2026-10'];
+    base    date := date_trunc('month', timezone('UTC', now()))::date;
+    m       int;
+    cur     date;
+    nxt     date;
     suffix  text;
-    nextm   text;
     i       int;
 BEGIN
-    FOREACH suffix IN ARRAY months LOOP
-        nextm := to_char((suffix || '-01')::date + interval '1 month', 'YYYY-MM');
+    FOR m IN 0..5 LOOP
+        cur    := (base + make_interval(months => m))::date;
+        nxt    := (base + make_interval(months => m + 1))::date;
+        suffix := to_char(cur, 'YYYY"m"MM');
         EXECUTE format(
             'CREATE TABLE journal_entries_y%s PARTITION OF journal_entries
                 FOR VALUES FROM (%L) TO (%L)
                 PARTITION BY HASH (tenant_id)',
-            replace(suffix, '-', 'm'),
-            suffix || '-01',
-            nextm || '-01'
+            suffix,
+            to_char(cur, 'YYYY-MM-DD') || ' 00:00:00+00',
+            to_char(nxt, 'YYYY-MM-DD') || ' 00:00:00+00'
         );
         FOR i IN 0..15 LOOP
             EXECUTE format(
                 'CREATE TABLE journal_entries_y%s_h%s PARTITION OF journal_entries_y%s
                     FOR VALUES WITH (MODULUS 16, REMAINDER %s)',
-                replace(suffix, '-', 'm'), lpad(i::text, 2, '0'),
-                replace(suffix, '-', 'm'), i
+                suffix, lpad(i::text, 2, '0'),
+                suffix, i
             );
         END LOOP;
     END LOOP;
@@ -230,27 +234,31 @@ CREATE INDEX idx_audit_actor
 -- partition by design).
 DO $$
 DECLARE
-    months  text[] := ARRAY['2026-05','2026-06','2026-07','2026-08','2026-09','2026-10'];
+    base    date := date_trunc('month', timezone('UTC', now()))::date;
+    m       int;
+    cur     date;
+    nxt     date;
     suffix  text;
-    nextm   text;
     i       int;
 BEGIN
-    FOREACH suffix IN ARRAY months LOOP
-        nextm := to_char((suffix || '-01')::date + interval '1 month', 'YYYY-MM');
+    FOR m IN 0..5 LOOP
+        cur    := (base + make_interval(months => m))::date;
+        nxt    := (base + make_interval(months => m + 1))::date;
+        suffix := to_char(cur, 'YYYY"m"MM');
         EXECUTE format(
             'CREATE TABLE audit_log_y%s PARTITION OF audit_log
                 FOR VALUES FROM (%L) TO (%L)
                 PARTITION BY HASH (tenant_id)',
-            replace(suffix, '-', 'm'),
-            suffix || '-01',
-            nextm || '-01'
+            suffix,
+            to_char(cur, 'YYYY-MM-DD') || ' 00:00:00+00',
+            to_char(nxt, 'YYYY-MM-DD') || ' 00:00:00+00'
         );
         FOR i IN 0..15 LOOP
             EXECUTE format(
                 'CREATE TABLE audit_log_y%s_h%s PARTITION OF audit_log_y%s
                     FOR VALUES WITH (MODULUS 16, REMAINDER %s)',
-                replace(suffix, '-', 'm'), lpad(i::text, 2, '0'),
-                replace(suffix, '-', 'm'), i
+                suffix, lpad(i::text, 2, '0'),
+                suffix, i
             );
         END LOOP;
     END LOOP;

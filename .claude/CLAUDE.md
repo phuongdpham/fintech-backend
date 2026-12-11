@@ -6,7 +6,7 @@ gRPC-only services; a BFF (GraphQL) will land separately.
 
 ## Stack pins (do not silently bump)
 
-- Go 1.26
+- Go 1.27
 - PostgreSQL 18 (uses native `uuidv7()` — no pgcrypto needed)
 - Redis 8
 - Redpanda (Kafka API wire-compatible) — `confluent-kafka-go` requires `CGO_ENABLED=1`
@@ -99,7 +99,7 @@ make stack-down
 
 `confluent-kafka-go` links against `librdkafka` — `nx run ledger-svc:build` plumbs `CGO_ENABLED=1`. Bare `go build ./...` from CGO=0 environments will fail; that's expected.
 
-## Go conventions — write idiomatic Go 1.26
+## Go conventions — write idiomatic Go 1.27
 
 When writing or scaffolding Go in this repo, default to modern stdlib and language features. Don't reach for third-party libs for things stdlib now covers, and don't carry forward pre-Go-1.21 patterns.
 
@@ -128,7 +128,7 @@ When writing or scaffolding Go in this repo, default to modern stdlib and langua
 - `testing/synctest` (Go 1.24+ experimental, 1.25 GA) — use for time-dependent tests instead of real clock + sleeps.
 
 **go.mod:**
-- Use the `toolchain` directive when pinning a specific Go patch — `go 1.26` declares the language version, `toolchain go1.26.x` declares the build version. They're separate concerns now.
+- Use the `toolchain` directive when pinning a specific Go patch — `go 1.27` declares the language version, `toolchain go1.27.x` declares the build version. They're separate concerns now.
 
 **When in doubt:**
 - Check the Go release notes for 1.21 → current before reaching for a third-party package: <https://go.dev/doc/devel/release>. The "What's new in Go 1.X" sections list every new stdlib API.
@@ -136,8 +136,8 @@ When writing or scaffolding Go in this repo, default to modern stdlib and langua
 
 ## Pending work
 
-- BFF (GraphQL) — separate service that fronts ledger-svc + future gateway-svc.
-- JWKS-backed JWT verifier replacing `DevTokenVerifier`.
+- BFF (GraphQL) — separate service that fronts `ledger-svc` + `gateway-svc`.
+- JWKS-backed JWT verifier at the edge (services currently trust forwarded `x-tenant-id` / `x-actor-subject` headers inside the service mesh).
 - Integration tests via `testcontainers-go` (Postgres + Redis + Redpanda).
 - Kafka header trace propagation (currently W3C TraceContext flows through gRPC metadata only).
 - `otelpgx` for SQL spans.

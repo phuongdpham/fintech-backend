@@ -1,3 +1,0 @@
-module github.com/phuongdpham/fintech/libs/go/kafkautil
-
-go 1.27.0

@@ -193,11 +193,16 @@ func TestOutboundBankTransferRequest_Fingerprint(t *testing.T) {
 		Destination:    OutboundDestination{Kind: "paynow_proxy", Token: "+6591234567"},
 	}
 	same := base
+	sameScale := base
+	sameScale.Amount = Amount("100.00")
 	diffAmount := base
 	diffAmount.Amount = Amount("200.0000")
 
 	if base.RequestFingerprint() != same.RequestFingerprint() {
 		t.Fatal("identical requests must produce identical fingerprints")
+	}
+	if base.RequestFingerprint() != sameScale.RequestFingerprint() {
+		t.Fatal("equivalent decimal scales must produce identical fingerprints")
 	}
 	if base.RequestFingerprint() == diffAmount.RequestFingerprint() {
 		t.Fatal("different payload must produce different fingerprint")

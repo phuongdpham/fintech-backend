@@ -3,9 +3,6 @@ go 1.27.0
 use (
 	./apps/gateway-svc
 	./apps/ledger-svc
-	./libs/go/finance
-	./libs/go/kafkautil
-	./libs/go/logger
 	./libs/go/proto-gen
 	./tests/e2e
 )
