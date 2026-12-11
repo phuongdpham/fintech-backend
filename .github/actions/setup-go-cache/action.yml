@@ -1,0 +1,46 @@
+name: Setup Go and Caches
+description: Install Go (latest patch via check-latest) and restore module and optional per-app build caches.
+
+inputs:
+  go-version:
+    description: Go version range (e.g. '1.27')
+    required: true
+  app:
+    description: Optional app directory under apps/ to enable per-app Go build cache
+    required: false
+    default: ''
+
+outputs:
+  go-version:
+    description: Resolved exact Go version installed by setup-go
+    value: ${{ steps.setup-go.outputs.go-version }}
+
+runs:
+  using: composite
+  steps:
+    - name: Setup Go ${{ inputs.go-version }}
+      id: setup-go
+      uses: actions/setup-go@v6
+      with:
+        go-version: ${{ inputs.go-version }}
+        check-latest: true
+        cache: false
+
+    - name: Cache Go module downloads
+      uses: actions/cache@v5
+      with:
+        path: ~/go/pkg/mod
+        key: go-mod-${{ runner.os }}-go${{ steps.setup-go.outputs.go-version }}-${{ hashFiles('**/go.sum') }}
+        restore-keys: |
+          go-mod-${{ runner.os }}-go${{ steps.setup-go.outputs.go-version }}-
+          go-mod-${{ runner.os }}-
+
+    - name: Cache Go build
+      if: ${{ inputs.app != '' }}
+      uses: actions/cache@v5
+      with:
+        path: ~/.cache/go-build
+        key: go-build-${{ runner.os }}-go${{ steps.setup-go.outputs.go-version }}-${{ inputs.app }}-${{ hashFiles('**/go.sum') }}-${{ hashFiles(format('apps/{0}/**/*.go', inputs.app), 'libs/**/*.go') }}
+        restore-keys: |
+          go-build-${{ runner.os }}-go${{ steps.setup-go.outputs.go-version }}-${{ inputs.app }}-${{ hashFiles('**/go.sum') }}-
+          go-build-${{ runner.os }}-go${{ steps.setup-go.outputs.go-version }}-${{ inputs.app }}-

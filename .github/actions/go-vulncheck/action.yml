@@ -1,0 +1,40 @@
+name: Go Vulnerability Check
+description: Run govulncheck across all Go modules in the configured directories.
+
+inputs:
+  go-version:
+    description: Exact Go version used to key the govulncheck binary cache
+    required: true
+  scan-dirs:
+    description: Space-separated directories to search for go.mod files
+    required: false
+    default: apps libs
+  cgo-enabled:
+    description: Value for CGO_ENABLED during govulncheck
+    required: false
+    default: '1'
+
+runs:
+  using: composite
+  steps:
+    - name: Cache govulncheck binary
+      uses: actions/cache@v5
+      with:
+        path: ~/go/bin/govulncheck
+        key: govulncheck-${{ runner.os }}-go${{ inputs.go-version }}-latest
+
+    - name: Run govulncheck
+      shell: bash
+      env:
+        CGO_ENABLED: ${{ inputs.cgo-enabled }}
+        SCAN_DIRS: ${{ inputs.scan-dirs }}
+      run: |
+        if [ ! -x "$HOME/go/bin/govulncheck" ]; then
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+        fi
+        # shellcheck disable=SC2086
+        for d in $(find $SCAN_DIRS -name go.mod -exec dirname {} \;); do
+          echo "::group::govulncheck $d"
+          (cd "$d" && "$HOME/go/bin/govulncheck" ./...)
+          echo "::endgroup::"
+        done
