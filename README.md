@@ -36,8 +36,11 @@ flowchart LR
 
 ## Quickstart & Verification
 
+Prerequisites: Go 1.27+, Docker (with Compose), `pnpm` 10+, and a C compiler (for `CGO_ENABLED=1` / `confluent-kafka-go`).
+
 ```sh
-# 1. Copy local env templates
+# 1. Install workspace tooling (Nx) and copy local env templates
+pnpm install
 cp .env.example .env
 cp apps/ledger-svc/.env.example apps/ledger-svc/.env
 cp apps/gateway-svc/.env.example apps/gateway-svc/.env
@@ -79,7 +82,7 @@ In ramping runs on the same host, `DATABASE_MAX_CONNS=250` sustained 6.5K TPS (`
 ## Engineering Guardrails
 
 - Repo instructions and review standards are versioned in `AGENTS.md` and `.claude/` so humans and coding agents share the same architecture and invariant boundaries.
-- CI (`.github/workflows/ci.yml`) gates every push and PR on `buf lint` + `buf generate`, `golangci-lint`, `CGO_ENABLED=1 go test -race -count=1` for both services, and `govulncheck`.
+- CI (`.github/workflows/ci.yml`, backed by reusable actions under `.github/actions/`) gates every push and PR on `buf lint` + `buf generate` + `git diff --exit-code libs/go/proto-gen`, `golangci-lint`, `CGO_ENABLED=1 go test -race -count=1` for both services, and `govulncheck`.
 - No `os.Getenv` outside `internal/config`; generated proto stubs under `libs/go/proto-gen` are checked in and verified against `shared/proto`.
 
 ## License

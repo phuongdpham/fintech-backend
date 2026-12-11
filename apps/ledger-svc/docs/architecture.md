@@ -252,12 +252,12 @@ the bound has been 0–1 s.
 
 ## What's not in this picture
 
-- **BFF (GraphQL)** — separate service, will land in front of
-  ledger-svc + future gateway-svc. Today direct gRPC clients (k6,
-  smoke tests) mint the headers themselves.
-- **JWKS-backed JWT verifier** — pending. Today's edge auth trusts
-  forwarded headers (`DevTokenVerifier`); production needs a real
-  verifier.
+- **BFF (GraphQL)** — separate service that will sit in front of
+  `ledger-svc` and `gateway-svc`. Today `gateway-svc` and test clients
+  forward `x-tenant-id` / `x-actor-subject` headers directly.
+- **JWKS-backed JWT verifier** — pending at the edge. Today's
+  `EdgeIdentity` interceptor trusts forwarded headers inside the mesh;
+  production edge ingress validates the JWT before forwarding.
 - **Multi-replica scale.** Architecture supports it (outbox uses
   `FOR UPDATE SKIP LOCKED`; audit worker singleton stays singleton via
   the chain head ownership invariant), but untested under load.

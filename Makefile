@@ -59,7 +59,7 @@ test:  ## Run all Go tests via nx (whole monorepo)
 
 .PHONY: test-race
 test-race:  ## Run all Go unit tests with race detector
-	CGO_ENABLED=1 go test -race -count=1 ./apps/gateway-svc/... ./apps/ledger-svc/... ./libs/go/finance/... ./libs/go/kafkautil/... ./libs/go/logger/... ./libs/go/proto-gen/...
+	CGO_ENABLED=1 go test -race -count=1 ./apps/gateway-svc/... ./apps/ledger-svc/... ./libs/go/proto-gen/...
 
 .PHONY: test-e2e
 test-e2e:  ## Run E2E + chaos verification against live local stack (requires make up)

@@ -66,7 +66,7 @@ func (r OutboundBankTransferRequest) RequestFingerprint() string {
 		r.TenantID,
 		r.IdempotencyKey,
 		r.UserAccountID.String(),
-		r.Amount.String(),
+		r.Amount.Canonical(),
 		r.Currency.String(),
 		r.Country,
 		r.Destination.Kind,

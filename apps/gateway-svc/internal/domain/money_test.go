@@ -34,6 +34,7 @@ func TestAmount_IsPositive(t *testing.T) {
 		{"1", true},
 		{"0.0001", true},
 		{"100.0000", true},
+		{"999999999999999.9999", true},
 		{"", false},
 		{"0", false},
 		{"0.0000", false},
@@ -43,11 +44,33 @@ func TestAmount_IsPositive(t *testing.T) {
 		{".5", false},
 		{"5.", false},
 		{"1.2.3", false},
+		{"0.00001", false},
+		{"1000000000000000.0000", false},
 	}
 	for _, tc := range cases {
 		t.Run(string(tc.in), func(t *testing.T) {
 			if got := tc.in.IsPositive(); got != tc.out {
 				t.Fatalf("IsPositive: got %v, want %v", got, tc.out)
+			}
+		})
+	}
+}
+
+func TestAmount_Canonical(t *testing.T) {
+	cases := []struct {
+		in   Amount
+		want string
+	}{
+		{"100", "100.0000"},
+		{"100.00", "100.0000"},
+		{"100.0000", "100.0000"},
+		{"00100.5", "100.5000"},
+		{"0.0001", "0.0001"},
+	}
+	for _, tc := range cases {
+		t.Run(string(tc.in), func(t *testing.T) {
+			if got := tc.in.Canonical(); got != tc.want {
+				t.Fatalf("Canonical: got %q, want %q", got, tc.want)
 			}
 		})
 	}
