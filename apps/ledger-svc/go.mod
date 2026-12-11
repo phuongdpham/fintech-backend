@@ -2,12 +2,6 @@ module github.com/phuongdpham/fintech/apps/ledger-svc
 
 go 1.27.0
 
-// Internal monorepo modules. go.work makes them resolvable for
-// `go build` / `go test`, but `go mod tidy` runs per-module and
-// ignores the workspace — without the replace below it tries to
-// fetch from the network and fails.
-require github.com/phuongdpham/fintech/libs/go/proto-gen v0.0.0
-
 replace github.com/phuongdpham/fintech/libs/go/proto-gen => ../../libs/go/proto-gen
 
 require (
@@ -20,8 +14,13 @@ require (
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.9.2
 	github.com/joho/godotenv v1.5.1
-	github.com/prometheus/client_golang v1.23.2
-	github.com/prometheus/client_model v0.6.2
+	// Internal monorepo modules. go.work makes them resolvable for
+	// `go build` / `go test`, but `go mod tidy` runs per-module and
+	// ignores the workspace — without the replace below it tries to
+	// fetch from the network and fails.
+	github.com/phuongdpham/fintech/libs/go/proto-gen v0.0.0
+	github.com/prometheus/client_golang v1.25.0
+	github.com/prometheus/client_model v0.6.3
 	github.com/redis/go-redis/v9 v9.19.0
 	github.com/stretchr/testify v1.12.1
 	go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc v0.73.0
@@ -61,8 +60,8 @@ require (
 	github.com/moby/sys/user v0.4.1 // indirect
 	github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822 // indirect
 	github.com/pbnjay/memory v0.0.0-20210728143218-7b4eea64cf58 // indirect
-	github.com/prometheus/common v0.67.5 // indirect
-	github.com/prometheus/procfs v0.20.1 // indirect
+	github.com/prometheus/common v0.72.0 // indirect
+	github.com/prometheus/procfs v0.22.0 // indirect
 	github.com/sirupsen/logrus v1.9.4 // indirect
 	github.com/spf13/cobra v1.10.2 // indirect
 	github.com/spf13/pflag v1.0.10 // indirect
@@ -72,7 +71,6 @@ require (
 	go.opentelemetry.io/otel/metric v1.48.0 // indirect
 	go.opentelemetry.io/proto/otlp v1.11.0 // indirect
 	go.uber.org/atomic v1.11.0 // indirect
-	go.yaml.in/yaml/v2 v2.4.4 // indirect
 	go.yaml.in/yaml/v3 v3.0.6 // indirect
 	golang.org/x/mod v0.42.0 // indirect
 	golang.org/x/net v0.64.0 // indirect
