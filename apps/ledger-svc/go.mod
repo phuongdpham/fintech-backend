@@ -6,7 +6,7 @@ replace github.com/phuongdpham/fintech/libs/go/proto-gen => ../../libs/go/proto-
 
 require (
 	github.com/KimMachineGun/automemlimit v0.7.5
-	github.com/caarlos0/env/v11 v11.4.1
+	github.com/caarlos0/env/v11 v11.4.2
 	github.com/cockroachdb/apd/v3 v3.2.3
 	github.com/confluentinc/confluent-kafka-go/v2 v2.14.1
 	github.com/goccy/go-json v0.10.6
