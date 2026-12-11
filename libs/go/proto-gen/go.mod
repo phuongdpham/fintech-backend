@@ -1,6 +1,6 @@
 module github.com/phuongdpham/fintech/libs/go/proto-gen
 
-go 1.26.2
+go 1.27.0
 
 require (
 	google.golang.org/grpc v1.85.0
