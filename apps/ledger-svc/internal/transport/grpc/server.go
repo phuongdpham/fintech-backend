@@ -104,7 +104,11 @@ func New(cfg ServerConfig, handler pb.LedgerServiceServer, log *slog.Logger) (*S
 	}
 	intChain = append(intChain, interceptors.EdgeIdentity(cfg.EdgeIdentity))
 	if cfg.RateLimit != nil {
-		intChain = append(intChain, interceptors.RateLimit(*cfg.RateLimit, log))
+		rlCfg := *cfg.RateLimit
+		if rlCfg.PublicMethods == nil {
+			rlCfg.PublicMethods = cfg.EdgeIdentity.PublicMethods
+		}
+		intChain = append(intChain, interceptors.RateLimit(rlCfg, log))
 	}
 	chain := gogrpc.ChainUnaryInterceptor(intChain...)
 

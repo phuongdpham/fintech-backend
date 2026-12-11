@@ -39,6 +39,9 @@ type RateLimitConfig struct {
 	TierByTenant map[string]string
 	Default      TierLimit
 	IdleTTL      time.Duration
+	// PublicMethods mirrors EdgeIdentityConfig.PublicMethods so anonymous
+	// infra RPCs (health checks, reflection) pass without tenant claims.
+	PublicMethods map[string]struct{}
 	// MetricsRejected, when set, increments on every rejection. The
 	// counter is labelled (tenant, method, tier) — bound the tenant
 	// label cardinality at the source: tier IDs come from a small
@@ -97,6 +100,9 @@ func RateLimit(cfg RateLimitConfig, log *slog.Logger) gogrpc.UnaryServerIntercep
 	// interceptor needs lifecycle management.
 
 	return func(ctx context.Context, req any, info *gogrpc.UnaryServerInfo, handler gogrpc.UnaryHandler) (any, error) {
+		if _, ok := cfg.PublicMethods[info.FullMethod]; ok {
+			return handler(ctx, req)
+		}
 		claims := ClaimsFromContext(ctx)
 		if claims == nil || claims.Tenant == "" {
 			// No authenticated tenant — the EdgeIdentity interceptor

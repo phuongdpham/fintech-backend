@@ -49,7 +49,7 @@ func main() {
 		path = flag.String("path", "./migrations", "migrations directory (file:// path or absolute)")
 	)
 	flag.Usage = func() {
-		fmt.Fprintf(flag.CommandLine.Output(), `Usage: migrate [flags] <command> [args]
+		_, _ = fmt.Fprintf(flag.CommandLine.Output(), `Usage: migrate [flags] <command> [args]
 
 Commands:
   up                     apply all pending migrations
@@ -77,7 +77,7 @@ Flags:
 	if err != nil {
 		fail("init migrate: " + err.Error())
 	}
-	defer m.Close()
+	defer func() { _, _ = m.Close() }()
 
 	switch args[0] {
 	case "up":

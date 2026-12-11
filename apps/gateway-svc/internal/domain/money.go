@@ -1,26 +1,13 @@
 package domain
 
-// Amount is a decimal money value. Wire format is decimal-as-string;
-// PG storage is NUMERIC(19,4). Held as a string at the gateway
-// boundary because gateway-svc passes amounts through to processors
-// and back without doing arithmetic — promoting to apd.Decimal would
-// be premature complexity here.
-//
-// If FX or fee math lands in gateway-svc later, this type promotes
-// to a wrapper around apd.Decimal at scale -4 (matching ledger-svc's
-// LedgerScale convention). The wire format stays the same.
-//
-// Validation lives at the boundary (gRPC + provider clients), not on
-// the type itself — gateway is a pass-through; the authoritative
-// validation already happened at the BFF / ledger-svc edge.
+import "strings"
+
+// Amount is a decimal money value carried as a string at NUMERIC(19,4) wire scale.
 type Amount string
 
 func (a Amount) String() string { return string(a) }
 
-// IsZero reports whether the amount is missing or canonically zero.
-// Treat any of "" / "0" / "0.0" / "0.0000" as zero — exact decimal
-// equality at fixed scale isn't load-bearing for gateway, just
-// "is there a non-zero amount to send."
+// IsZero reports whether the amount is empty or canonically zero.
 func (a Amount) IsZero() bool {
 	switch a {
 	case "", "0", "0.0", "0.00", "0.000", "0.0000":
@@ -29,16 +16,38 @@ func (a Amount) IsZero() bool {
 	return false
 }
 
-// Currency is an ISO-4217 three-letter code. v1 lives in USD; the
-// type is here to make the boundary explicit and the v2 multi-
-// currency expansion mechanical.
+// IsPositive reports whether the amount is a valid strictly positive decimal string.
+func (a Amount) IsPositive() bool {
+	s := string(a)
+	if s == "" || strings.HasPrefix(s, "-") || strings.HasPrefix(s, "+") {
+		return false
+	}
+	dotSeen := false
+	nonZeroDigit := false
+	for i := range len(s) {
+		ch := s[i]
+		if ch == '.' {
+			if dotSeen || i == 0 || i == len(s)-1 {
+				return false
+			}
+			dotSeen = true
+			continue
+		}
+		if ch < '0' || ch > '9' {
+			return false
+		}
+		if ch != '0' {
+			nonZeroDigit = true
+		}
+	}
+	return nonZeroDigit
+}
+
+// Currency is an ISO-4217 three-letter uppercase alphabetic code.
 type Currency string
 
 func (c Currency) String() string { return string(c) }
 
-// Valid checks the surface shape (length 3). The provider-side
-// boundary does the real "is this code recognized by the processor"
-// check — there's no point duplicating that table here.
 func (c Currency) Valid() bool {
 	if len(c) != 3 {
 		return false

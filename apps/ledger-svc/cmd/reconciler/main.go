@@ -71,7 +71,7 @@ func main() {
 	if err != nil {
 		fail("kafka producer init: " + err.Error())
 	}
-	defer producer.Close()
+	defer func() { _ = producer.Close() }()
 
 	// Reconciler doesn't expose /metrics; pass nil and let the no-op
 	// adapter swallow observations. If we ever wire a reconciler-side

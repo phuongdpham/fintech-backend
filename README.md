@@ -1,146 +1,87 @@
 # fintech-backend
 
-Polyglot Nx monorepo for a banking OS. Currently houses **ledger-svc**, a double-entry distributed ledger over gRPC. Targets 5K+ TPS with ACID compliance, idempotent writes, and exact-once event semantics via the Transactional Outbox pattern.
-
-## What's inside
-
-| Path | What it is | Status |
-| --- | --- | --- |
-| `apps/ledger-svc` | Go gRPC ledger service: Transfer / GetTransaction RPCs, Postgres-backed double-entry book, Redis idempotency, in-process Outbox relay worker, anti-entropy reconciler daemon | Working |
-| `apps/gateway-svc` | Payments gateway | Placeholder |
-| `apps/compliance-cli` | Compliance tooling | Placeholder |
-| `libs/go/finance` | Shared double-entry helpers | Stub |
-| `libs/go/kafkautil` | Kafka helpers | Stub |
-| `libs/go/logger` | `slog` wrappers | Stub |
-| `libs/go/proto-gen` | Generated gRPC stubs (committed) | Tracks `shared/proto` |
-| `shared/proto/` | Protobuf source, Buf-managed | — |
-
-## Stack
-
-- **Go** 1.26
-- **PostgreSQL** 18 (uses native `uuidv7()`)
-- **Redis** 8
-- **Redpanda** (Kafka API wire-compatible)
-- **Nx** + **pnpm** + **Buf**
-
-`confluent-kafka-go` links against `librdkafka`; builds need `CGO_ENABLED=1`. `nx run` plumbs that automatically — bare `go build` from a CGO-disabled environment will fail by design.
-
-## Quick start
-
-```sh
-# 1. Host deps (Arch Linux)
-sudo pacman -S go protobuf buf
-corepack enable pnpm
-pnpm install
-
-# 2. Env files (root = shared infra; per-service = app-internal knobs)
-cp .env.example .env
-cp apps/ledger-svc/.env.example apps/ledger-svc/.env
-
-# 3. Boot shared infra (Postgres, Redis, Redpanda) + apply migrations
-make stack-up
-
-# 4. Run the gRPC server (foreground; ctrl-c to stop)
-make -C apps/ledger-svc run-server
-
-# 5. In a second terminal — print example grpcurl invocations
-make -C apps/ledger-svc smoke
-```
-
-Run `make help` from root or any service directory for the full target list.
+Go monorepo for a double-entry core ledger (`apps/ledger-svc`) and outbound interbank transfer orchestration (`apps/gateway-svc`) over gRPC and Temporal.
 
 ## Architecture
 
-Each service follows Clean Architecture / hexagonal layout:
+```mermaid
+flowchart LR
+    Client["Client / BFF"] -->|gRPC| GW["gateway-svc (:9091)"]
+    GW <-->|Workflows / Signals / Queries| Temporal["Temporal (:7233)"]
+    GW -->|HTTP Dispatch / QueryStatus| Switch["mockswitch (:8085)"]
+    GW -->|gRPC LedgerService| Ledger["ledger-svc (:9090)"]
 
-```
-apps/<svc>/
-  cmd/<binary>/main.go    DI wiring + signal-driven graceful shutdown
-  internal/
-    domain/               Entities + ports. Zero infrastructure dependencies.
-    usecase/              Application logic. Idempotency orchestration.
-    repository/           Postgres adapters (pgxpool + Serializable + 40001 retry).
-    infrastructure/       Redis, Kafka, outbox worker, reconciler.
-    transport/grpc/       gRPC server + interceptor chain.
-    observability/        OpenTelemetry SDK bootstrap.
-    config/               Env contract via caarlos0/env/v11 + godotenv.
-  migrations/             golang-migrate SQL.
+    Ledger -->|SERIALIZABLE tx + SendBatch| PG[("PostgreSQL 18")]
+    Ledger -->|Idempotency SETNX| Redis[("Redis 8")]
+    Ledger -->|Outbox relay| Kafka[("Redpanda / Kafka")]
+    Reconciler["ledger-svc reconciler"] -->|Sum-zero + stale outbox| PG
+    Reconciler -->|Republish stale| Kafka
 ```
 
-Interceptor chain: `Recovery → RequestID → Logging → Auth`. OpenTelemetry uses
-`StatsHandler(otelgrpc.NewServerHandler())` for richer span coverage than the
-legacy interceptor would provide.
+| Path | Responsibility |
+| --- | --- |
+| `apps/ledger-svc` | Double-entry book of record (`LedgerService`), PostgreSQL postings + hash-chained audit log, Redis idempotency, in-process outbox relay, anti-entropy reconciler |
+| `apps/gateway-svc` | Outbound interbank transfer saga via Temporal (`GatewayService`), 2-phase ledger gRPC client (`USER -> CLEARING -> SETTLEMENT / USER`), deterministic fault-injecting mock switch |
+| `shared/proto` | Buf-managed protobuf contracts (`fintech.ledger.v1`, `fintech.gateway.v1`) |
+| `libs/go/proto-gen` | Committed generated Go gRPC stubs |
+| `tests/e2e` | End-to-end and fault-injection suite (`//go:build e2e`) against live local infra |
 
-## Notable invariants
+## Core Financial Invariants
 
-The ledger has correctness constraints that the code enforces in multiple layers:
+- **Zero-sum double-entry:** Every transaction balances to zero (`NUMERIC(19,4)`, decimal-as-string wire format). Checked in preflight (`domain.AssertBalanced`), committed atomically in PostgreSQL, and verified globally by the reconciler (`SUM(amount) = 0`).
+- **Deterministic locking & hot-account isolation:** Append-only postings avoid mutable hot balance rows; 5 hot-path inserts pipeline in one `pgx.SendBatch` round-trip inside `SERIALIZABLE` with bounded `40001` retries, per-tenant circuit breakers, and admission/rate limits. Future mutable balance rows require deterministic `ORDER BY account_id` locking.
+- **Stateless end-to-end idempotency:** `gateway-svc` derives `transfer_id` deterministically as UUIDv5 from `(tenant_id, idempotency_key)` and uses it directly as Temporal `WorkflowID` (`USE_EXISTING` + `REJECT_DUPLICATE`) with SHA-256 `RequestFingerprint` verification. Each ledger leg uses a deterministic key (`{transfer_id}_reserve`, `{transfer_id}_commit`, `{transfer_id}_compensate`) backed by Redis `SETNX` and PostgreSQL `UNIQUE(tenant_id, idempotency_key)`.
+- **Transactional outbox:** `ledger-svc` commits `transactions`, `journal_entries`, `outbox_events`, and `audit_pending` in one PostgreSQL transaction; workers drain `outbox_events` with `FOR UPDATE SKIP LOCKED` to Kafka.
+- **Non-blind retry on ambiguous timeouts:** `DispatchToBank` runs with `MaximumAttempts: 1`. Timeouts route to bounded `QueryBankStatus` polling, then `CommitFunds` or `CompensateFunds` under `workflow.NewDisconnectedContext`, or escalate to `MANUAL_REVIEW` (funds held safely in `CLEARING`) for deduplicated operator signals.
 
-- **Double-entry sum-zero.** Every committed transaction's journal entries sum to zero. Asserted in domain (preflight), in the SERIALIZABLE repository transaction, and in the reconciler's invariant query. A SUM≠0 finding is a paging-grade incident.
-- **Layered idempotency.** Redis `SETNX` fast-path with 24-hour TTL; Postgres `UNIQUE(idempotency_key)` is the durable backstop. Redis fault → fail-open, PG catches duplicates.
-- **Atomic ledger + events.** Outbox rows are written in the same Serializable Postgres transaction as the journal entries. The relay worker drains via `FOR UPDATE SKIP LOCKED`. Direct publish from the request path is forbidden.
-- **`NUMERIC(19,4)` end-to-end.** Money never touches `FLOAT`/`DOUBLE`. Wire format is decimal-as-string (proto3 `string amount`) for cross-language safety.
-- **UUIDv7 primary keys** on hot indexes (transactions, journal_entries, outbox_events). The 48-bit ms-timestamp prefix gives B-tree write locality, avoiding the leaf-thrash UUIDv4 causes under load.
-- **Currency locked to account.** Composite FK `(account_id, currency) → accounts(id, currency)` prevents booking a journal entry against an account in a non-native currency.
-
-## Repo conventions
-
-- **Per-service Makefile + .env.example.** Root Makefile owns shared infra (compose, wait-postgres, monorepo nx, proto-gen). Service-specific verbs (build, run, migrate, smoke) live in `apps/<svc>/Makefile`. New services add their own pair — never extend root.
-- **Env layering.** Root `.env` carries shared infra coords (DATABASE_URL, REDIS_URL, KAFKA_BROKERS, POSTGRES_*). Per-service `.env` carries app-internal knobs (workers, auth, OTel). Both files are loaded by the binary at runtime via `godotenv`. `APP_ENV=production` skips dotenv entirely.
-- **Generated code is committed.** `libs/go/proto-gen/` ships in the repo; clones don't need `buf` installed. Regenerate with `make proto-gen` after editing `.proto` files.
-- **Workspace files are committed.** `go.work` + `go.work.sum` are the cross-module contract.
-- **Table-driven tests** are the default style across the codebase.
-- **No `os.Getenv` outside `internal/config`.** Subsystems take typed config structs.
-
-## Testing
+## Quickstart & Verification
 
 ```sh
-make -C apps/ledger-svc test     # one service
-make test                        # whole monorepo via nx run-many
+# 1. Copy local env templates
+cp .env.example .env
+cp apps/ledger-svc/.env.example apps/ledger-svc/.env
+cp apps/gateway-svc/.env.example apps/gateway-svc/.env
+
+# 2. Boot PostgreSQL, Redis, Redpanda, and Temporal + apply migrations
+make up
+
+# 3. Run all Go unit tests with the race detector
+make test-race
+
+# 4. Run end-to-end & chaos verification (requires live Docker stack from step 2)
+make test-e2e
 ```
 
-Current coverage: domain invariants, repository (mocked pgx), usecase orchestration, transport handlers, interceptor chain, OpenTelemetry bootstrap, config parsing/validation. Integration tests via `testcontainers-go` are pending.
+## Benchmark Summary (`ledger-svc`)
 
-The smoke target (`make -C apps/ledger-svc smoke`) prints `grpcurl` invocations for the live service.
+Measured on a single workstation (i7-11700K, 32GB RAM; PostgreSQL, Redis, Redpanda, `ledger-svc`, and k6 co-located). Full methodology and caveats live in [apps/ledger-svc/docs/load-test-2026-05-02.md](apps/ledger-svc/docs/load-test-2026-05-02.md).
 
-## CI
+**Tier 2 A/B — `pgx.SendBatch` (1 RTT) vs. 5 sequential `tx.Exec` calls** (constant-arrival-rate 4K offered RPS for 4 min, Pareto 80% writes → 1% accounts):
 
-`.github/workflows/ci.yml` runs on every push and PR to `main`:
+| Metric | Unbatched (5 RTTs) | `pgx.SendBatch` (1 RTT) | Delta |
+| --- | ---: | ---: | ---: |
+| Server-side ok | 472,000 | 567,194 | +20.1 % |
+| Sustained TPS | 1,966 / s | 2,363 / s | +397 / s |
+| 40001 `cap_reached` | 5,420 (1.13 %) | 6,158 (1.07 %) | unchanged at this load |
+| p50 latency | 351 ms | 297 ms | −54 ms (−15 %) |
+| p95 latency | 672 ms | 540 ms | −132 ms (−20 %) |
+| p99 latency | 813 ms | 711 ms | −102 ms (−13 %) |
+| Audit lag / drain failures | 0 s / 0 | 0 s / 0 | — |
 
-- `pnpm install`
-- `buf lint` + `buf generate`
-- `nx affected --target=test,build`
-- `govulncheck ./...`
+In ramping runs on the same host, `DATABASE_MAX_CONNS=250` sustained 6.5K TPS (`11.9 %` `40001 cap_reached`), while bumping the pool to 500 regressed to ~5.8K TPS (`14.4 %` `cap_reached`) due to hot-account contention.
 
-## Layout
+## Architecture Decision Records
 
-```
-.
-├── apps/
-│   ├── ledger-svc/              # The ledger service (the real one)
-│   ├── gateway-svc/             # placeholder
-│   └── compliance-cli/          # placeholder
-├── libs/go/                     # shared Go libraries
-├── shared/proto/                # Protobuf source (Buf-managed)
-├── .github/workflows/           # CI
-├── docker-compose.yml           # Postgres / Redis / Redpanda
-├── postgresql.conf              # tuning + listen_addresses
-├── go.work                      # Go workspace root
-├── nx.json                      # Nx config
-├── Makefile                     # root orchestration
-├── README.md
-└── LICENSE                      # Apache-2.0
-```
+- [ADR 001: Double-Entry Locking, Isolation, and Hot-Account Scaling](docs/adr/001-double-entry-locking-and-hot-accounts.md)
+- [ADR 002: Temporal Orchestration and Stateless Gateway Idempotency](docs/adr/002-temporal-orchestration-and-stateless-idempotency.md)
+- [ADR 003: Ambiguous Bank Timeouts, Disconnected Finalization, and Reconciliation](docs/adr/003-ambiguous-timeouts-and-reconciliation.md)
 
-## Pending
+## Engineering Guardrails
 
-- BFF (GraphQL) fronting ledger-svc + future services.
-- JWKS-backed JWT verifier (replacing the dev-token-string verifier).
-- Integration tests via `testcontainers-go`.
-- Kafka header trace propagation (currently W3C TraceContext flows through gRPC metadata only).
-- `otelpgx` for automatic SQL span instrumentation.
+- Repo instructions and review standards are versioned in `AGENTS.md` and `.claude/` so humans and coding agents share the same architecture and invariant boundaries.
+- CI (`.github/workflows/ci.yml`) gates every push and PR on `buf lint` + `buf generate`, `golangci-lint`, `CGO_ENABLED=1 go test -race -count=1` for both services, and `govulncheck`.
+- No `os.Getenv` outside `internal/config`; generated proto stubs under `libs/go/proto-gen` are checked in and verified against `shared/proto`.
 
 ## License
 
-Apache License 2.0 — see [LICENSE](./LICENSE). Apache-2.0 was chosen over MIT
-for its explicit patent grant, which matters in fintech where contributors
-and downstream users want clear protection against patent claims.
+Apache License 2.0 — see [LICENSE](./LICENSE).

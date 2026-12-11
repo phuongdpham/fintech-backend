@@ -7,18 +7,22 @@
     "build": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "go build -o ../../dist/gateway-svc",
-        "cwd": "apps/gateway-svc"
+        "commands": [
+          "go build -o ../../dist/gateway-svc ./cmd/server",
+          "go build -o ../../dist/mockswitch ./cmd/mockswitch"
+        ],
+        "cwd": "apps/gateway-svc",
+        "parallel": false
       }
     },
     "test": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "go test -v ./...",
+        "command": "go test -race -v ./...",
         "cwd": "apps/gateway-svc"
       }
     }
   },
-  "implicitDependencies": ["logger"],
+  "implicitDependencies": ["logger", "proto-gen"],
   "tags": ["lang:go", "scope:app"]
 }

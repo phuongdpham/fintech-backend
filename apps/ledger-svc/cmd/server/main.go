@@ -226,7 +226,7 @@ func run(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 		return fmt.Errorf("parse REDIS_URL: %w", err)
 	}
 	redisClient := redis.NewClient(redisOpts)
-	defer redisClient.Close()
+	defer func() { _ = redisClient.Close() }()
 	if err := redisClient.Ping(ctx).Err(); err != nil {
 		// Fail boot if Redis is down; the usecase tolerates Redis faults
 		// at runtime via fail-open, but at boot a hard signal is better
@@ -245,7 +245,7 @@ func run(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	}
 	// Producer Close blocks for in-flight delivery — defer means it runs
 	// AFTER worker.Wait so we don't truncate pending publishes.
-	defer producer.Close()
+	defer func() { _ = producer.Close() }()
 	log.Info("kafka producer ready")
 
 	// Repository layer (Postgres).
