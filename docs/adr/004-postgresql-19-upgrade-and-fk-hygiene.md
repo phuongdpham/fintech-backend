@@ -30,8 +30,7 @@ Separately, auditing `001_init_ledger.up.sql` showed that `journal_entries` enfo
 
 - [x] Bump `docker-compose.yml` to `postgres:19-alpine` and migrate `postgresql.conf` / `postgresql-load.conf` off removed `io_workers` to `io_min_workers` / `io_max_workers`, `autovacuum_max_parallel_workers`, and `wal_compression = off` (tuned after measuring `zstd` CPU overhead).
 - [x] Ship reversible migration `003_drop_redundant_journal_fks.{up,down}.sql` and align `README.md`, `architecture.md`, `scaling-roadmap-10k.md`, and `.claude/CLAUDE.md`.
-- [x] Run live `make test-e2e` (`-race`) and 4-minute `k6` `transfer-bench.js` runs on PG 19.0 + migration 003, recording `pg_stat_lock`, `pg_get_multixact_stats()`, and reconciler zero-drift results in `apps/ledger-svc/docs/load-test-2026-12-11.md`.
-- [ ] Run a same-day quiet-host A/B (PG 18 vs. PG 19) if isolating the pure engine-level FK speedup delta.
+- [x] Run live `make test-e2e` (`-race`) and a back-to-back PG 18.3 vs. PG 19.0 + migration `003` A/B benchmark (`transfer-bench.js`, 4K offered RPS, 4 min, Pareto 80/1), recording `pg_stat_lock`, `pg_get_multixact_stats()`, and reconciler zero-drift results in `apps/ledger-svc/docs/load-test-2026-12-11.md`.
 - [ ] Add `pg_stat_lock` + `pg_get_multixact_stats()` panels to `apps/ledger-svc/load/grafana-provisioning/` for future load runs.
 - [ ] Production runbook: enable page checksums (`pg_enable_data_checksums()`), schedule `REPACK (CONCURRENTLY) outbox_events` if bloat exceeds threshold, and use `WAIT FOR LSN` when Tier 3 Option A (`replicaPool`) lands.
 
@@ -39,4 +38,4 @@ Separately, auditing `001_init_ledger.up.sql` showed that `journal_entries` enfo
 
 - `io_workers` is removed in PG 19; local dev environments upgrading from PG 18 must recreate the dev volume (`make stack-down && make up`), while production clusters use `pg_upgrade --link` (already supported by our `/var/lib/postgresql` parent mount).
 - Hot-path FK work drops 40% immediately without sacrificing any schema invariant, and MultiXact member exhaustion is eliminated on hot clearing/settlement accounts.
-- Live PG 19 verification (`apps/ledger-svc/docs/load-test-2026-12-11.md`) confirmed all 6 E2E `-race` tests pass (`11.93 s`), `pg_stat_lock` recorded `0` waits across ~955K transfers, `reconciler --once` reported `ledger_sum = 0.0000`, and disabling `wal_compression` (`zstd` → `off`) lifted wire-side k6 throughput +30.7% on our CPU-bound host.
+- Back-to-back A/B on the same host (`apps/ledger-svc/docs/load-test-2026-12-11.md`, 4K offered RPS, 4 min, Pareto 80/1, `DATABASE_MAX_CONNS=250`, `GRPC_ADMISSION_MAX_INFLIGHT=1000`, `wal_compression=off`) confirmed **+24.5 % sustained TPS** (`1,445 -> 1,800 / s`, `346,915 -> 431,969` committed txs), **−41.3 % k6 errors**, **−29 ms p50** (`376 -> 347 ms`), **−104 ms p95** (`724 -> 620 ms`), **−88 ms p99** (`906 -> 818 ms`), **0 `pg_stat_lock` waits**, and `reconciler --once` confirming `ledger_sum = 0.0000`. All 6 E2E `-race` tests pass (`11.64 s`).

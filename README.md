@@ -73,6 +73,11 @@ Measured on a single workstation (i7-11700K, 32GB RAM; PostgreSQL, Redis, Redpan
 
 In ramping runs on the same host, `DATABASE_MAX_CONNS=250` sustained 6.5K TPS (`11.9 %` `40001 cap_reached`), while bumping the pool to 500 regressed to ~5.8K TPS (`14.4 %` `cap_reached`) due to hot-account contention.
 
+**Tier 2.5 A/B — PostgreSQL 19.0 + Migration `003` (3 composite FKs/leg) vs. PostgreSQL 18.3 (5 FKs/leg)** (same-day back-to-back 4K offered RPS for 4 min, Pareto 80/1, `250` conns; [load-test-2026-12-11.md](apps/ledger-svc/docs/load-test-2026-12-11.md)):
+- Sustained committed TPS: **1,445 → 1,800 / s (+24.5 %)** (`346,915 → 431,969` txs); k6 wire-side errors **−41.3 %** (`83,010 → 48,715`).
+- Latency (`kind:ok`): p50 **376 → 347 ms (−29 ms)**, p95 **724 → 620 ms (−104 ms)**, p99 **906 → 818 ms (−88 ms)**.
+- Telemetry & integrity: **0 `pg_stat_lock` waits**, **0 s** audit/outbox lag, `reconciler --once` confirmed `ledger_sum = 0.0000`.
+
 ## Architecture Decision Records
 
 - [ADR 001: Double-Entry Locking, Isolation, and Hot-Account Scaling](docs/adr/001-double-entry-locking-and-hot-accounts.md)
