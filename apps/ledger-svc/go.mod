@@ -5,7 +5,7 @@ go 1.27.0
 replace github.com/phuongdpham/fintech/libs/go/proto-gen => ../../libs/go/proto-gen
 
 require (
-	github.com/KimMachineGun/automemlimit v0.7.5
+	github.com/KimMachineGun/automemlimit v1.0.2
 	github.com/caarlos0/env/v11 v11.4.2
 	github.com/cockroachdb/apd/v3 v3.2.3
 	github.com/confluentinc/confluent-kafka-go/v2 v2.14.1
