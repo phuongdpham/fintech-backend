@@ -1,11 +1,7 @@
 version: 2
 updates:
   - package-ecosystem: "gomod"
-    directories:
-      - "/apps/ledger-svc"
-      - "/apps/gateway-svc"
-      - "/libs/go/proto-gen"
-      - "/tests/e2e"
+    directory: "/"
     schedule:
       interval: "weekly"
       day: monday
@@ -14,6 +10,14 @@ updates:
     open-pull-requests-limit: 5
     cooldown:
       default-days: 3
+    groups:
+      go-minor-patch:
+        applies-to: version-updates
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
 
   - package-ecosystem: "npm"
     directory: "/"
