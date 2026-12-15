@@ -3,6 +3,7 @@ package observability
 import (
 	"fmt"
 	"log/slog"
+	"math"
 	"os"
 	"runtime/debug"
 	"strconv"
@@ -33,14 +34,14 @@ import (
 // what the runtime is actually doing.
 func ApplyRuntimeLimits(log *slog.Logger) {
 	// GOMEMLIMIT — apply automemlimit only when GOMEMLIMIT env is unset;
-	// memlimit.SetGoMemLimitWithOpts honors the env, but we want the
-	// log line to show the resulting state regardless of source.
-	limit, err := memlimit.SetGoMemLimitWithOpts(
+	// memlimit.Set honors the env, but we want the log line to show the
+	// resulting state regardless of source.
+	limit, err := memlimit.Set(
 		memlimit.WithRatio(0.9),
 		memlimit.WithProvider(memlimit.FromCgroup),
 	)
 	switch {
-	case err == nil && limit > 0:
+	case err == nil && limit > 0 && limit < math.MaxInt64:
 		log.Info("GOMEMLIMIT applied from cgroup",
 			slog.String("bytes", humanBytes(limit)),
 			slog.Float64("ratio", 0.9),
@@ -53,7 +54,7 @@ func ApplyRuntimeLimits(log *slog.Logger) {
 			slog.Any("err", err),
 		)
 	default:
-		// Limit==0 means cgroup reports "unlimited" — also fine.
+		// Limit==0 or math.MaxInt64 means cgroup reports "unlimited" — also fine.
 		log.Info("GOMEMLIMIT not applied (cgroup unlimited)")
 	}
 
