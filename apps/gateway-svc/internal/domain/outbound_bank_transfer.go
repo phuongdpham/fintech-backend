@@ -18,6 +18,7 @@ const (
 // OutboundBankTransferRequest is the rail-agnostic input for an outbound interbank transfer.
 type OutboundBankTransferRequest struct {
 	TenantID            string
+	InitiatedBy         string
 	IdempotencyKey      string
 	UserAccountID       uuid.UUID
 	ClearingAccountID   uuid.UUID

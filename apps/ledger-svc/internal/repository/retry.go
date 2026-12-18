@@ -39,6 +39,8 @@ const (
 	pgSerializationFailureCode = "40001"
 	pgUniqueViolationCode      = "23505"
 	pgForeignKeyViolationCode  = "23503"
+	pgAccountFrozenCode        = "P0002"
+	pgAccountClosedCode        = "P0003"
 )
 
 // RetryConfig governs the exponential-backoff loop. Defaults aim for low
@@ -62,24 +64,38 @@ func DefaultRetryConfig() RetryConfig {
 }
 
 // IsSerializationFailure reports whether err originated as a Postgres
-// SQLSTATE 40001. Uses errors.As so wrapped errors still match.
+// SQLSTATE 40001.
 func IsSerializationFailure(err error) bool {
-	var pgErr *pgconn.PgError
-	return errors.As(err, &pgErr) && pgErr.Code == pgSerializationFailureCode
+	pgErr, ok := errors.AsType[*pgconn.PgError](err)
+	return ok && pgErr.Code == pgSerializationFailureCode
 }
 
 // IsUniqueViolation reports whether err originated as a Postgres
 // SQLSTATE 23505 (unique constraint violation).
 func IsUniqueViolation(err error) bool {
-	var pgErr *pgconn.PgError
-	return errors.As(err, &pgErr) && pgErr.Code == pgUniqueViolationCode
+	pgErr, ok := errors.AsType[*pgconn.PgError](err)
+	return ok && pgErr.Code == pgUniqueViolationCode
 }
 
 // IsForeignKeyViolation reports whether err originated as a Postgres
 // SQLSTATE 23503 (foreign-key violation).
 func IsForeignKeyViolation(err error) bool {
-	var pgErr *pgconn.PgError
-	return errors.As(err, &pgErr) && pgErr.Code == pgForeignKeyViolationCode
+	pgErr, ok := errors.AsType[*pgconn.PgError](err)
+	return ok && pgErr.Code == pgForeignKeyViolationCode
+}
+
+// IsAccountFrozenViolation reports whether err originated from the
+// journal_entries active-account trigger for a FROZEN account (SQLSTATE P0002).
+func IsAccountFrozenViolation(err error) bool {
+	pgErr, ok := errors.AsType[*pgconn.PgError](err)
+	return ok && pgErr.Code == pgAccountFrozenCode
+}
+
+// IsAccountClosedViolation reports whether err originated from the
+// journal_entries active-account trigger for a CLOSED account (SQLSTATE P0003).
+func IsAccountClosedViolation(err error) bool {
+	pgErr, ok := errors.AsType[*pgconn.PgError](err)
+	return ok && pgErr.Code == pgAccountClosedCode
 }
 
 // WithRetryOnSerializationFailure invokes fn, retrying with exponential

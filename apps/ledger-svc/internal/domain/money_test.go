@@ -26,7 +26,8 @@ func TestNewAmount_Canonicalization(t *testing.T) {
 		{"-100", "-100.0000"},
 		{"-100.5", "-100.5000"},
 		{"0.0001", "0.0001"},
-		{"9999999999999999.9999", "9999999999999999.9999"}, // NUMERIC(19,4) max
+		{"999999999999999.9999", "999999999999999.9999"},   // NUMERIC(19,4) max (15 int + 4 frac)
+		{"-999999999999999.9999", "-999999999999999.9999"}, // NUMERIC(19,4) min
 	}
 	for _, tc := range cases {
 		t.Run(tc.in, func(t *testing.T) {
@@ -48,6 +49,21 @@ func TestNewAmount_RejectsExcessivePrecision(t *testing.T) {
 			_, err := domain.NewAmount(s)
 			require.Error(t, err)
 			require.Contains(t, err.Error(), "fractional digits")
+		})
+	}
+}
+
+func TestNewAmount_RejectsOverflow(t *testing.T) {
+	cases := []string{
+		"1000000000000000",
+		"9999999999999999.9999",
+		"-1000000000000000.0000",
+	}
+	for _, s := range cases {
+		t.Run(s, func(t *testing.T) {
+			_, err := domain.NewAmount(s)
+			require.Error(t, err)
+			require.Contains(t, err.Error(), "NUMERIC(19,4)")
 		})
 	}
 }

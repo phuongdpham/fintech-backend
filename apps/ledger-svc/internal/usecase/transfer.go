@@ -121,18 +121,25 @@ func (u *TransferUsecase) Execute(ctx context.Context, in TransferInput) (*Trans
 	// (4) Acquired. Run the repository transfer.
 	out, err := u.executeAndReplayOnDup(ctx, in, fingerprint)
 	if err != nil {
-		// (5b) Best-effort failure-state write on a detached context.
-		// If the request was cancelled (client deadline / disconnect),
-		// the request ctx is already done — using it would propagate
-		// the cancel into Redis and we'd lose the FAILED record. The
-		// PG UNIQUE backstop catches subsequent retries either way,
-		// but Redis-tracked FAILED is the cleaner signal for clients.
+		// (5b) Detached cleanup: only terminal domain failures poison the key
+		// as FAILED (24h). Transient/ambiguous errors (40001 cap, pool timeout,
+		// circuit open, DB failover, caller timeout) release the Redis slot so
+		// safe retries succeed or replay via PG UNIQUE.
 		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 200*time.Millisecond)
-		if setErr := u.idem.SetState(cleanupCtx, scopedKey, fingerprint, domain.IdempotencyFailed); setErr != nil {
-			u.log.WarnContext(ctx, "failed to mark idempotency state FAILED",
-				slog.String("idempotency_key", in.IdempotencyKey),
-				slog.String("tenant_id", in.TenantID),
-				slog.Any("err", setErr))
+		if isTerminalIdempotencyFailure(err) {
+			if setErr := u.idem.SetState(cleanupCtx, scopedKey, fingerprint, domain.IdempotencyFailed); setErr != nil {
+				u.log.WarnContext(ctx, "failed to mark idempotency state FAILED",
+					slog.String("idempotency_key", in.IdempotencyKey),
+					slog.String("tenant_id", in.TenantID),
+					slog.Any("err", setErr))
+			}
+		} else {
+			if delErr := u.idem.Delete(cleanupCtx, scopedKey); delErr != nil {
+				u.log.WarnContext(ctx, "failed to release idempotency slot after transient error",
+					slog.String("idempotency_key", in.IdempotencyKey),
+					slog.String("tenant_id", in.TenantID),
+					slog.Any("err", delErr))
+			}
 		}
 		cancel()
 		return nil, err
@@ -284,6 +291,20 @@ func idempotencyKeyAllowed(s string) bool {
 		}
 	}
 	return true
+}
+
+// isTerminalIdempotencyFailure reports whether err is a deterministic domain
+// rejection that should permanently mark the Redis idempotency slot FAILED.
+func isTerminalIdempotencyFailure(err error) bool {
+	return errors.Is(err, domain.ErrAccountClosed) ||
+		errors.Is(err, domain.ErrAccountFrozen) ||
+		errors.Is(err, domain.ErrAccountNotFound) ||
+		errors.Is(err, domain.ErrAccountTenantMismatch) ||
+		errors.Is(err, domain.ErrCurrencyMismatch) ||
+		errors.Is(err, domain.ErrInvalidCurrency) ||
+		errors.Is(err, domain.ErrUnbalancedTransaction) ||
+		errors.Is(err, domain.ErrRequestFingerprintMismatch) ||
+		errors.Is(err, domain.ErrTenantRequired)
 }
 
 func validateTransferInput(in TransferInput) error {

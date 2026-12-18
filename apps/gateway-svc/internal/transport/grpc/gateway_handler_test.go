@@ -78,8 +78,9 @@ func TestGatewayHandler_RPCsAndTenantIsolation(t *testing.T) {
 	})
 	h := NewGatewayHandler(uc, nil)
 
-	ctxA := WithClaims(context.Background(), &Claims{Tenant: "tenant-a", Subject: "ops-1"})
-	ctxB := WithClaims(context.Background(), &Claims{Tenant: "tenant-b", Subject: "ops-2"})
+	ctxA := WithClaims(t.Context(), &Claims{Tenant: "tenant-a", Subject: "user-1"})
+	ctxOpsA := WithClaims(t.Context(), &Claims{Tenant: "tenant-a", Subject: "ops-1", Roles: []string{RoleOps}})
+	ctxB := WithClaims(t.Context(), &Claims{Tenant: "tenant-b", Subject: "ops-2", Roles: []string{RoleOps}})
 
 	// Initiate happy path
 	initResp, err := h.InitiateOutboundTransfer(ctxA, &gatewaypb.InitiateOutboundTransferRequest{
@@ -129,8 +130,19 @@ func TestGatewayHandler_RPCsAndTenantIsolation(t *testing.T) {
 		t.Fatalf("state = %v", getResp.GetTransfer().GetState())
 	}
 
-	// ResolveManualReview succeeds for owning tenant
-	resResp, err := h.ResolveManualReview(ctxA, &gatewaypb.ResolveManualReviewRequest{
+	// ResolveManualReview requires ops role
+	_, err = h.ResolveManualReview(ctxA, &gatewaypb.ResolveManualReviewRequest{
+		TransferId: transferID.String(),
+		EventId:    uuid.Must(uuid.NewV7()).String(),
+		Resolution: gatewaypb.ManualResolution_MANUAL_RESOLUTION_COMMIT,
+		Reason:     "unauthorized caller",
+	})
+	if status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("non-ops ResolveManualReview code = %s, want PermissionDenied", status.Code(err))
+	}
+
+	// ResolveManualReview succeeds for owning tenant with ops role
+	resResp, err := h.ResolveManualReview(ctxOpsA, &gatewaypb.ResolveManualReviewRequest{
 		TransferId: transferID.String(),
 		EventId:    uuid.Must(uuid.NewV7()).String(),
 		Resolution: gatewaypb.ManualResolution_MANUAL_RESOLUTION_COMMIT,

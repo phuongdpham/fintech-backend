@@ -2,7 +2,9 @@ package interceptors
 
 import (
 	"context"
+	"errors"
 	"sync/atomic"
+	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
 	gogrpc "google.golang.org/grpc"
@@ -18,10 +20,11 @@ import (
 // it lets a small burst absorb without dropping but bounds the
 // pgxpool wait queue depth.
 //
-// MetricsRejected, MetricsInflight: optional Prometheus handles.
-// Both are safe to leave nil for tests.
+// PublicMethods bypasses the cap for infra RPCs (health probes) so
+// orchestration does not evict saturated pods.
 type AdmissionConfig struct {
 	MaxInFlight     int64
+	PublicMethods   map[string]struct{}
 	MetricsRejected *prometheus.CounterVec
 	MetricsInFlight prometheus.Gauge
 }
@@ -48,9 +51,19 @@ func Admission(cfg AdmissionConfig) gogrpc.UnaryServerInterceptor {
 	var current atomic.Int64
 
 	return func(ctx context.Context, req any, info *gogrpc.UnaryServerInfo, handler gogrpc.UnaryHandler) (any, error) {
-		// Pre-flight deadline check: if the caller's remaining budget
+		if _, ok := cfg.PublicMethods[info.FullMethod]; ok {
+			return handler(ctx, req)
+		}
+
+		// Pre-flight deadline/cancellation check: if the caller's budget
 		// is already gone, don't even take a slot.
-		if dl, ok := ctx.Deadline(); ok && dl.IsZero() {
+		if err := ctx.Err(); err != nil {
+			if errors.Is(err, context.DeadlineExceeded) {
+				return nil, status.Error(codes.DeadlineExceeded, "admission: caller deadline already exceeded")
+			}
+			return nil, status.Error(codes.Canceled, "admission: caller canceled request")
+		}
+		if dl, ok := ctx.Deadline(); ok && time.Until(dl) <= 0 {
 			return nil, status.Error(codes.DeadlineExceeded, "admission: caller deadline already exceeded")
 		}
 

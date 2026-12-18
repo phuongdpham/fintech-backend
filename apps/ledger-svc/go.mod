@@ -1,6 +1,6 @@
 module github.com/phuongdpham/fintech/apps/ledger-svc
 
-go 1.27.0
+go 1.27.5
 
 replace github.com/phuongdpham/fintech/libs/go/proto-gen => ../../libs/go/proto-gen
 

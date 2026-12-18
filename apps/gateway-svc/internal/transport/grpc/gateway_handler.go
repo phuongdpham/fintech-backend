@@ -44,6 +44,7 @@ func (h *GatewayHandler) InitiateOutboundTransfer(ctx context.Context, req *gate
 
 	out, err := h.uc.Initiate(ctx, domain.OutboundBankTransferRequest{
 		TenantID:       claims.Tenant,
+		InitiatedBy:    claims.Subject,
 		IdempotencyKey: req.GetIdempotencyKey(),
 		UserAccountID:  userAcct,
 		Amount:         domain.Amount(req.GetAmount()),
@@ -92,6 +93,9 @@ func (h *GatewayHandler) ResolveManualReview(ctx context.Context, req *gatewaypb
 	claims := ClaimsFromContext(ctx)
 	if claims == nil || claims.Tenant == "" {
 		return nil, status.Error(codes.Unauthenticated, "missing tenant claim")
+	}
+	if !claims.HasRole(RoleOps) {
+		return nil, status.Error(codes.PermissionDenied, "ops role required to resolve manual review")
 	}
 	transferID, err := uuid.Parse(req.GetTransferId())
 	if err != nil {

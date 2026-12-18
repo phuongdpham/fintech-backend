@@ -79,16 +79,54 @@ func TestAdmission_DisabledWhenMaxZero(t *testing.T) {
 	var calls atomic.Int64
 	var wg sync.WaitGroup
 	for range 100 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			_, err := intc(context.Background(), "req", info, func(_ context.Context, req any) (any, error) {
 				calls.Add(1)
 				return req, nil
 			})
 			require.NoError(t, err)
-		}()
+		})
 	}
 	wg.Wait()
 	require.EqualValues(t, 100, calls.Load())
+}
+
+func TestAdmission_PublicMethodsBypassCap(t *testing.T) {
+	intc := interceptors.Admission(interceptors.AdmissionConfig{
+		MaxInFlight:   1,
+		PublicMethods: interceptors.DefaultPublicMethods(),
+	})
+	workInfo := &gogrpc.UnaryServerInfo{FullMethod: "/fintech.ledger.v1.LedgerService/Transfer"}
+	healthInfo := &gogrpc.UnaryServerInfo{FullMethod: "/grpc.health.v1.Health/Check"}
+
+	hold := make(chan struct{})
+	claimed := make(chan struct{})
+	go func() {
+		_, _ = intc(t.Context(), "in-flight", workInfo, func(_ context.Context, req any) (any, error) {
+			close(claimed)
+			<-hold
+			return req, nil
+		})
+	}()
+	<-claimed
+	defer close(hold)
+
+	// Regular RPC is rejected at capacity, while Health/Check still passes.
+	_, err := intc(t.Context(), "overflow", workInfo, passHandler)
+	require.Equal(t, codes.ResourceExhausted, status.Code(err))
+
+	out, err := intc(t.Context(), "probe", healthInfo, passHandler)
+	require.NoError(t, err)
+	require.Equal(t, "probe", out)
+}
+
+func TestAdmission_RejectsExpiredDeadline(t *testing.T) {
+	intc := interceptors.Admission(interceptors.AdmissionConfig{MaxInFlight: 10})
+	info := &gogrpc.UnaryServerInfo{FullMethod: "/x/M"}
+
+	ctx, cancel := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
+	defer cancel()
+
+	_, err := intc(ctx, "req", info, passHandler)
+	require.Equal(t, codes.DeadlineExceeded, status.Code(err))
 }

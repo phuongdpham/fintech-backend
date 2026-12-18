@@ -4,6 +4,8 @@ import (
 	"context"
 	"log/slog"
 	"runtime/debug"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -16,13 +18,25 @@ import (
 const (
 	HeaderTenantID     = "x-tenant-id"
 	HeaderActorSubject = "x-actor-subject"
+	HeaderActorRoles   = "x-actor-roles"
 	HeaderRequestID    = "x-request-id"
+
+	RoleOps = "ops"
 )
 
 // Claims is the edge-supplied caller identity propagated via gRPC metadata.
 type Claims struct {
 	Tenant  string
 	Subject string
+	Roles   []string
+}
+
+// HasRole reports whether the caller holds the given role.
+func (c *Claims) HasRole(role string) bool {
+	if c == nil || role == "" {
+		return false
+	}
+	return slices.Contains(c.Roles, role)
 }
 
 type ctxKeyClaims struct{}
@@ -87,9 +101,23 @@ func edgeIdentityInterceptor() gogrpc.UnaryServerInterceptor {
 		if tenant == "" || subject == "" {
 			return nil, status.Error(codes.Unauthenticated, "missing edge identity headers")
 		}
-		ctx = WithClaims(ctx, &Claims{Tenant: tenant, Subject: subject})
+		roles := parseRoles(firstIncoming(ctx, HeaderActorRoles))
+		ctx = WithClaims(ctx, &Claims{Tenant: tenant, Subject: subject, Roles: roles})
 		return handler(ctx, req)
 	}
+}
+
+func parseRoles(raw string) []string {
+	if raw == "" {
+		return nil
+	}
+	var roles []string
+	for part := range strings.SplitSeq(raw, ",") {
+		if r := strings.TrimSpace(part); r != "" {
+			roles = append(roles, r)
+		}
+	}
+	return roles
 }
 
 func firstIncoming(ctx context.Context, key string) string {

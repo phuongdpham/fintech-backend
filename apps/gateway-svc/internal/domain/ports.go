@@ -9,6 +9,7 @@ import (
 // LedgerTransferRequest is the gateway-side contract for LedgerService.Transfer.
 type LedgerTransferRequest struct {
 	TenantID       string
+	ActorSubject   string
 	IdempotencyKey string
 	FromAccountID  uuid.UUID
 	ToAccountID    uuid.UUID

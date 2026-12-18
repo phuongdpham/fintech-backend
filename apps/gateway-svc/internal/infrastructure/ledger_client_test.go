@@ -34,11 +34,13 @@ func TestGRPCLedgerClient_Transfer_SuccessAndReplay(t *testing.T) {
 	txID := uuid.Must(uuid.NewV7()).String()
 
 	cases := []struct {
-		name     string
-		replayed bool
+		name      string
+		replayed  bool
+		actor     string
+		wantActor string
 	}{
-		{"fresh commit", false},
-		{"idempotent replay", true},
+		{"fresh commit default actor", false, "", "gateway-svc"},
+		{"idempotent replay custom actor", true, "gateway-svc:ops/alice", "gateway-svc:ops/alice"},
 	}
 
 	for _, tc := range cases {
@@ -57,8 +59,9 @@ func TestGRPCLedgerClient_Transfer_SuccessAndReplay(t *testing.T) {
 			}
 
 			c := NewGRPCLedgerClient(stub, "gateway-svc", time.Second)
-			res, err := c.Transfer(context.Background(), domain.LedgerTransferRequest{
+			res, err := c.Transfer(t.Context(), domain.LedgerTransferRequest{
 				TenantID:       "tenant-1",
+				ActorSubject:   tc.actor,
 				IdempotencyKey: from.String() + "_reserve",
 				FromAccountID:  from,
 				ToAccountID:    to,
@@ -74,8 +77,8 @@ func TestGRPCLedgerClient_Transfer_SuccessAndReplay(t *testing.T) {
 			if v := gotMD.Get(headerTenantID); len(v) != 1 || v[0] != "tenant-1" {
 				t.Fatalf("x-tenant-id = %v", v)
 			}
-			if v := gotMD.Get(headerActorSubject); len(v) != 1 || v[0] != "gateway-svc" {
-				t.Fatalf("x-actor-subject = %v", v)
+			if v := gotMD.Get(headerActorSubject); len(v) != 1 || v[0] != tc.wantActor {
+				t.Fatalf("x-actor-subject = %v, want %q", v, tc.wantActor)
 			}
 			if gotReq.GetIdempotencyKey() != from.String()+"_reserve" {
 				t.Fatalf("idempotency_key = %q", gotReq.GetIdempotencyKey())
@@ -124,7 +127,7 @@ func TestGRPCLedgerClient_Transfer_ErrorClassification(t *testing.T) {
 				},
 			}
 			c := NewGRPCLedgerClient(stub, "gateway-svc", time.Second)
-			_, err := c.Transfer(context.Background(), req)
+			_, err := c.Transfer(t.Context(), req)
 			if err == nil {
 				t.Fatal("expected error")
 			}

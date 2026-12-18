@@ -93,9 +93,10 @@ func NewOutboxWorker(store OutboxStore, producer KafkaProducer, cfg OutboxWorker
 // Run spawns the configured number of drain goroutines and returns. They
 // stop on ctx cancellation; call Wait to join them.
 func (w *OutboxWorker) Run(ctx context.Context) {
-	for i := 0; i < w.cfg.MaxConcurrency; i++ {
-		w.wg.Add(1)
-		go w.runOne(ctx, i)
+	for i := range w.cfg.MaxConcurrency {
+		w.wg.Go(func() {
+			w.runOne(ctx, i)
+		})
 	}
 }
 
@@ -104,7 +105,6 @@ func (w *OutboxWorker) Run(ctx context.Context) {
 func (w *OutboxWorker) Wait() { w.wg.Wait() }
 
 func (w *OutboxWorker) runOne(ctx context.Context, id int) {
-	defer w.wg.Done()
 	log := w.log.With(slog.Int("worker_id", id))
 	log.InfoContext(ctx, "outbox worker started")
 

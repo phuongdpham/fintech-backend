@@ -56,10 +56,14 @@ func (c *GRPCLedgerClient) Transfer(ctx context.Context, req domain.LedgerTransf
 	callCtx, cancel := context.WithTimeout(ctx, c.callTimeout)
 	defer cancel()
 
+	actor := req.ActorSubject
+	if actor == "" {
+		actor = c.actorSubject
+	}
 	callCtx = metadata.AppendToOutgoingContext(
 		callCtx,
 		headerTenantID, req.TenantID,
-		headerActorSubject, c.actorSubject,
+		headerActorSubject, actor,
 	)
 
 	resp, err := c.client.Transfer(callCtx, &ledgerpb.TransferRequest{

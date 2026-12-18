@@ -154,8 +154,12 @@ func chainAndForward(ctx context.Context, tx pgx.Tx, pending []PendingAuditRow) 
 
 // chainTenantRun forwards one tenant's contiguous run of pending rows
 // into audit_log, advancing the chain head row by row, then deletes
-// those rows from audit_pending.
+// those rows from audit_pending. A transaction-scoped per-tenant advisory
+// lock serializes chain-head reads across multi-replica ledger-svc pods.
 func chainTenantRun(ctx context.Context, tx pgx.Tx, tenantID string, rows []PendingAuditRow) error {
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, tenantID); err != nil {
+		return fmt.Errorf("audit: lock chain head for tenant %q: %w", tenantID, err)
+	}
 	prev, err := latestAuditHash(ctx, tx, tenantID)
 	if err != nil {
 		return fmt.Errorf("audit: load chain head for tenant %q: %w", tenantID, err)

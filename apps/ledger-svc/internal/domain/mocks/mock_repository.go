@@ -111,18 +111,18 @@ func (mr *MockLedgerRepositoryMockRecorder) ExecuteTransfer(ctx, req any) *gomoc
 }
 
 // GetTransaction mocks base method.
-func (m *MockLedgerRepository) GetTransaction(ctx context.Context, id uuid.UUID) (*domain.Transaction, error) {
+func (m *MockLedgerRepository) GetTransaction(ctx context.Context, tenantID string, id uuid.UUID) (*domain.Transaction, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "GetTransaction", ctx, id)
+	ret := m.ctrl.Call(m, "GetTransaction", ctx, tenantID, id)
 	ret0, _ := ret[0].(*domain.Transaction)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // GetTransaction indicates an expected call of GetTransaction.
-func (mr *MockLedgerRepositoryMockRecorder) GetTransaction(ctx, id any) *gomock.Call {
+func (mr *MockLedgerRepositoryMockRecorder) GetTransaction(ctx, tenantID, id any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetTransaction", reflect.TypeOf((*MockLedgerRepository)(nil).GetTransaction), ctx, id)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetTransaction", reflect.TypeOf((*MockLedgerRepository)(nil).GetTransaction), ctx, tenantID, id)
 }
 
 // GetTransactionByIdempotencyKey mocks base method.
@@ -245,4 +245,18 @@ func (m *MockIdempotencyStore) SetState(ctx context.Context, key, fingerprint st
 func (mr *MockIdempotencyStoreMockRecorder) SetState(ctx, key, fingerprint, state any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetState", reflect.TypeOf((*MockIdempotencyStore)(nil).SetState), ctx, key, fingerprint, state)
+}
+
+// Delete mocks base method.
+func (m *MockIdempotencyStore) Delete(ctx context.Context, key string) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Delete", ctx, key)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// Delete indicates an expected call of Delete.
+func (mr *MockIdempotencyStoreMockRecorder) Delete(ctx, key any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Delete", reflect.TypeOf((*MockIdempotencyStore)(nil).Delete), ctx, key)
 }

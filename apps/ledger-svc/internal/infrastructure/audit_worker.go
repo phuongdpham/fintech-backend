@@ -105,14 +105,14 @@ func (w *AuditWorker) WithDrainCounter(c AuditDrainCounter) *AuditWorker {
 // Run launches the single drain goroutine. Returns immediately; call
 // Wait to join after ctx cancellation.
 func (w *AuditWorker) Run(ctx context.Context) {
-	w.wg.Add(1)
-	go w.runLoop(ctx)
+	w.wg.Go(func() {
+		w.runLoop(ctx)
+	})
 }
 
 func (w *AuditWorker) Wait() { w.wg.Wait() }
 
 func (w *AuditWorker) runLoop(ctx context.Context) {
-	defer w.wg.Done()
 	w.log.InfoContext(ctx, "audit worker started",
 		slog.Int("batch_size", w.cfg.BatchSize),
 		slog.Duration("poll_interval", w.cfg.PollInterval),
