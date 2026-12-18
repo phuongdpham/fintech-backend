@@ -154,17 +154,15 @@ func TestOutboundTransferE2E(t *testing.T) {
 		var wg sync.WaitGroup
 		start := make(chan struct{})
 		for i := range workers {
-			wg.Add(1)
-			go func(idx int) {
-				defer wg.Done()
+			wg.Go(func() {
 				<-start
 				r, err := env.gatewayClient.InitiateOutboundTransfer(env.authCtx(ctx), req)
 				if err != nil {
-					errs[idx] = err
+					errs[i] = err
 					return
 				}
-				ids[idx] = r.GetTransferId()
-			}(i)
+				ids[i] = r.GetTransferId()
+			})
 		}
 		close(start)
 		wg.Wait()
@@ -214,7 +212,7 @@ func TestOutboundTransferE2E(t *testing.T) {
 		env.waitForState(t, ctx, resp.GetTransferId(), gatewaypb.OutboundTransferState_OUTBOUND_TRANSFER_STATE_MANUAL_REVIEW)
 		require.Equal(t, "40.0000", env.balanceOf(t, ctx, env.clearingAcct), "funds must remain safely held in CLEARING during manual review")
 
-		resResp, err := env.gatewayClient.ResolveManualReview(env.authCtx(ctx), &gatewaypb.ResolveManualReviewRequest{
+		resResp, err := env.gatewayClient.ResolveManualReview(env.opsAuthCtx(ctx), &gatewaypb.ResolveManualReviewRequest{
 			TransferId: resp.GetTransferId(),
 			EventId:    uuid.Must(uuid.NewV7()).String(),
 			Resolution: gatewaypb.ManualResolution_MANUAL_RESOLUTION_COMMIT,
@@ -370,6 +368,14 @@ func (e *e2eEnv) authCtx(ctx context.Context) context.Context {
 	return metadata.AppendToOutgoingContext(ctx,
 		"x-tenant-id", e.tenantID,
 		"x-actor-subject", "e2e-runner",
+	)
+}
+
+func (e *e2eEnv) opsAuthCtx(ctx context.Context) context.Context {
+	return metadata.AppendToOutgoingContext(ctx,
+		"x-tenant-id", e.tenantID,
+		"x-actor-subject", "e2e-ops",
+		"x-actor-roles", "ops",
 	)
 }
 

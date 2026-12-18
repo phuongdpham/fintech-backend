@@ -79,7 +79,7 @@ const (
 	selectTransactionSQL = `
 		SELECT id, tenant_id, idempotency_key, request_fingerprint, status, created_at
 		FROM transactions
-		WHERE id = $1`
+		WHERE id = $1 AND tenant_id = $2`
 
 	selectTransactionByTenantIdemKeySQL = `
 		SELECT id, tenant_id, idempotency_key, request_fingerprint, status, created_at
@@ -89,7 +89,7 @@ const (
 	selectJournalEntriesSQL = `
 		SELECT id, transaction_id, tenant_id, account_id, amount, currency, created_at
 		FROM journal_entries
-		WHERE transaction_id = $1
+		WHERE transaction_id = $1 AND tenant_id = $2
 		ORDER BY created_at, id`
 )
 
@@ -245,11 +245,13 @@ func (r *LedgerRepo) ExecuteTransfer(ctx context.Context, req domain.TransferReq
 	return transaction, nil
 }
 
-// GetTransaction loads a transaction with all its legs. Read path —
-// not wrapped in InTx since READ COMMITTED is sufficient for this query
-// and avoids unnecessary 40001 retries on a pure read.
-func (r *LedgerRepo) GetTransaction(ctx context.Context, id uuid.UUID) (*domain.Transaction, error) {
-	return r.loadTransaction(ctx, selectTransactionSQL, id)
+// GetTransaction loads a tenant-scoped transaction with all its legs.
+// Read path — READ COMMITTED avoids unnecessary 40001 retries on a pure read.
+func (r *LedgerRepo) GetTransaction(ctx context.Context, tenantID string, id uuid.UUID) (*domain.Transaction, error) {
+	if tenantID == "" {
+		return nil, domain.ErrTenantRequired
+	}
+	return r.loadTransaction(ctx, selectTransactionSQL, id, tenantID)
 }
 
 // GetTransactionByIdempotencyKey is the replay-path read. Tenant scoping
@@ -283,7 +285,7 @@ func (r *LedgerRepo) loadTransaction(ctx context.Context, headerSQL string, args
 	}
 	t.Status = domain.TransactionStatus(statusStr)
 
-	rows, err := r.pool.Query(ctx, selectJournalEntriesSQL, t.ID)
+	rows, err := r.pool.Query(ctx, selectJournalEntriesSQL, t.ID, t.TenantID)
 	if err != nil {
 		return nil, fmt.Errorf("repository: query journal entries: %w", err)
 	}
@@ -324,6 +326,12 @@ func classifyBatchErr(err error, idx int) error {
 		}
 		return fmt.Errorf("insert transaction: %w", err)
 	case 1, 2:
+		if IsAccountFrozenViolation(err) {
+			return domain.ErrAccountFrozen
+		}
+		if IsAccountClosedViolation(err) {
+			return domain.ErrAccountClosed
+		}
 		if IsForeignKeyViolation(err) {
 			return domain.ErrAccountTenantMismatch
 		}

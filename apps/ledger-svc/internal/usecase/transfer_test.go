@@ -222,7 +222,7 @@ func TestTransferUsecase_Execute(t *testing.T) {
 			wantReplayed: true,
 		},
 		{
-			name: "repo hard error -> Redis state set to FAILED, error surfaced",
+			name: "repo transient error -> Redis slot released (Delete), not poisoned as FAILED",
 			in:   validInput(),
 			expect: func(t *testing.T, idem *mocks.MockIdempotencyStore, repo *mocks.MockLedgerRepository, in usecase.TransferInput) {
 				fp := usecase.TransferFingerprint(in)
@@ -232,11 +232,27 @@ func TestTransferUsecase_Execute(t *testing.T) {
 						Return(true, domain.IdempotencyRecord{}, nil),
 					repo.EXPECT().ExecuteTransfer(gomock.Any(), gomock.Any()).
 						Return(nil, pgDown),
-					idem.EXPECT().SetState(gomock.Any(), scopedKey, fp, domain.IdempotencyFailed).
+					idem.EXPECT().Delete(gomock.Any(), scopedKey).
 						Return(nil),
 				)
 			},
 			wantErr: errors.New("pg: connection refused"), // matched by message, not Is
+		},
+		{
+			name: "repo terminal domain error -> Redis state set to FAILED",
+			in:   validInput(),
+			expect: func(t *testing.T, idem *mocks.MockIdempotencyStore, repo *mocks.MockLedgerRepository, in usecase.TransferInput) {
+				fp := usecase.TransferFingerprint(in)
+				gomock.InOrder(
+					idem.EXPECT().Acquire(gomock.Any(), scopedKey, fp).
+						Return(true, domain.IdempotencyRecord{}, nil),
+					repo.EXPECT().ExecuteTransfer(gomock.Any(), gomock.Any()).
+						Return(nil, domain.ErrAccountFrozen),
+					idem.EXPECT().SetState(gomock.Any(), scopedKey, fp, domain.IdempotencyFailed).
+						Return(nil),
+				)
+			},
+			wantErr: domain.ErrAccountFrozen,
 		},
 		// Validation cases — should reject before any port is touched, so
 		// no EXPECT() calls. The mock controller's Finish (via the t.Cleanup

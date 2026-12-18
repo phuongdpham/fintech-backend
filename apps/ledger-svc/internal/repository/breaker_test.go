@@ -2,6 +2,7 @@ package repository_test
 
 import (
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/require"
@@ -42,69 +43,72 @@ func TestBreaker_TripOnFailureRatio(t *testing.T) {
 // OpenDuration, exactly ONE trial is admitted; success closes the
 // circuit, subsequent allows pass through.
 func TestBreaker_HalfOpenRecovery(t *testing.T) {
-	cfg := repository.BreakerConfig{
-		FailureRatio: 0.5,
-		MinSamples:   2,
-		Window:       time.Minute,
-		OpenDuration: 100 * time.Millisecond,
-	}
-	b := repository.NewBreaker(cfg)
-	key := repository.BreakerKey("tenant-b", "ExecuteTransfer")
-
-	// Trip the breaker.
-	for range 2 {
-		require.True(t, b.Allow(key))
-		b.RecordOutcome(key, true)
-	}
-	require.Equal(t, repository.CircuitOpen, b.State(key))
-
-	// Wait through OpenDuration; the next Allow should issue exactly
-	// one trial and return true. Concurrent Allows during HalfOpen
-	// must be rejected (only one trial in flight).
-	time.Sleep(120 * time.Millisecond)
-
-	allowed := 0
-	rejected := 0
-	for range 5 {
-		if b.Allow(key) {
-			allowed++
-		} else {
-			rejected++
+	synctest.Test(t, func(t *testing.T) {
+		cfg := repository.BreakerConfig{
+			FailureRatio: 0.5,
+			MinSamples:   2,
+			Window:       time.Minute,
+			OpenDuration: 100 * time.Millisecond,
 		}
-	}
-	require.Equal(t, 1, allowed, "exactly one half-open trial slot")
-	require.Equal(t, 4, rejected)
+		b := repository.NewBreaker(cfg)
+		key := repository.BreakerKey("tenant-b", "ExecuteTransfer")
 
-	// Trial reports success → Closed; subsequent calls flow through.
-	b.RecordOutcome(key, false)
-	require.Equal(t, repository.CircuitClosed, b.State(key))
-	require.True(t, b.Allow(key))
+		// Trip the breaker.
+		for range 2 {
+			require.True(t, b.Allow(key))
+			b.RecordOutcome(key, true)
+		}
+		require.Equal(t, repository.CircuitOpen, b.State(key))
+
+		// Advance virtual clock past OpenDuration; the next Allow should issue
+		// exactly one trial and return true.
+		time.Sleep(120 * time.Millisecond)
+
+		allowed := 0
+		rejected := 0
+		for range 5 {
+			if b.Allow(key) {
+				allowed++
+			} else {
+				rejected++
+			}
+		}
+		require.Equal(t, 1, allowed, "exactly one half-open trial slot")
+		require.Equal(t, 4, rejected)
+
+		// Trial reports success → Closed; subsequent calls flow through.
+		b.RecordOutcome(key, false)
+		require.Equal(t, repository.CircuitClosed, b.State(key))
+		require.True(t, b.Allow(key))
+	})
 }
 
 // TestBreaker_HalfOpenFailureReopens proves the trial outcome matters:
 // if the half-open trial reports cap-reached, the circuit goes back
 // to Open with a fresh OpenDuration.
 func TestBreaker_HalfOpenFailureReopens(t *testing.T) {
-	cfg := repository.BreakerConfig{
-		FailureRatio: 0.5,
-		MinSamples:   2,
-		Window:       time.Minute,
-		OpenDuration: 50 * time.Millisecond,
-	}
-	b := repository.NewBreaker(cfg)
-	key := repository.BreakerKey("tenant-c", "ExecuteTransfer")
+	synctest.Test(t, func(t *testing.T) {
+		cfg := repository.BreakerConfig{
+			FailureRatio: 0.5,
+			MinSamples:   2,
+			Window:       time.Minute,
+			OpenDuration: 50 * time.Millisecond,
+		}
+		b := repository.NewBreaker(cfg)
+		key := repository.BreakerKey("tenant-c", "ExecuteTransfer")
 
-	for range 2 {
+		for range 2 {
+			require.True(t, b.Allow(key))
+			b.RecordOutcome(key, true)
+		}
+		time.Sleep(60 * time.Millisecond)
+
 		require.True(t, b.Allow(key))
-		b.RecordOutcome(key, true)
-	}
-	time.Sleep(60 * time.Millisecond)
+		b.RecordOutcome(key, true) // trial fails
 
-	require.True(t, b.Allow(key))
-	b.RecordOutcome(key, true) // trial fails
-
-	require.Equal(t, repository.CircuitOpen, b.State(key))
-	require.False(t, b.Allow(key))
+		require.Equal(t, repository.CircuitOpen, b.State(key))
+		require.False(t, b.Allow(key))
+	})
 }
 
 // TestBreaker_PerKeyIsolation: tripping tenant A's circuit does not

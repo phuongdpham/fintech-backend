@@ -25,6 +25,7 @@ type Activities struct {
 type LedgerLegInput struct {
 	TransferID    uuid.UUID
 	TenantID      string
+	ActorSubject  string
 	FromAccountID uuid.UUID
 	ToAccountID   uuid.UUID
 	Amount        domain.Amount
@@ -62,6 +63,7 @@ func (a *Activities) CompensateFunds(ctx context.Context, in LedgerLegInput) (do
 func (a *Activities) executeLedgerLeg(ctx context.Context, idemKey string, in LedgerLegInput) (domain.LedgerTransferResult, error) {
 	res, err := a.Ledger.Transfer(ctx, domain.LedgerTransferRequest{
 		TenantID:       in.TenantID,
+		ActorSubject:   in.ActorSubject,
 		IdempotencyKey: idemKey,
 		FromAccountID:  in.FromAccountID,
 		ToAccountID:    in.ToAccountID,

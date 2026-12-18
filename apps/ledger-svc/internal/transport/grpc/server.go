@@ -100,7 +100,12 @@ func New(cfg ServerConfig, handler pb.LedgerServiceServer, log *slog.Logger) (*S
 		// Admission slots BEFORE EdgeIdentity so a saturated server
 		// rejects before doing any per-request identity work — cheaper
 		// to fail than to parse headers and only then run out of room.
-		intChain = append(intChain, interceptors.Admission(*cfg.Admission))
+		// Health/reflection methods bypass the cap so k8s probes keep passing.
+		admCfg := *cfg.Admission
+		if admCfg.PublicMethods == nil {
+			admCfg.PublicMethods = cfg.EdgeIdentity.PublicMethods
+		}
+		intChain = append(intChain, interceptors.Admission(admCfg))
 	}
 	intChain = append(intChain, interceptors.EdgeIdentity(cfg.EdgeIdentity))
 	if cfg.RateLimit != nil {

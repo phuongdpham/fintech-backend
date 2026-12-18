@@ -158,3 +158,14 @@ func (s *RedisIdempotencyStore) SetState(ctx context.Context, key, fingerprint s
 	}
 	return nil
 }
+
+// Delete removes the key so transient failures don't leave a poisoned slot.
+func (s *RedisIdempotencyStore) Delete(ctx context.Context, key string) error {
+	if key == "" {
+		return fmt.Errorf("redis idempotency: key is required")
+	}
+	if err := s.client.Del(ctx, s.key(key)).Err(); err != nil {
+		return fmt.Errorf("redis idempotency: DEL: %w", err)
+	}
+	return nil
+}

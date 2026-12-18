@@ -77,14 +77,17 @@ func ZeroAmount() Amount {
 //  1. Fingerprints over Amount.String() are stable regardless of
 //     input format ("100" and "100.0000" canonicalize identically).
 //  2. The on-wire response shape stays consistent.
-//  3. Inputs with more than 4 fractional digits are rejected loudly
-//     instead of silently rounded — silent precision loss in money
-//     is exactly the bug that destroys trust.
-const LedgerScale int32 = -4
+//  3. Inputs with more than 4 fractional digits or >15 integer digits
+//     (overflowing NUMERIC(19,4)) are rejected loudly instead of failing
+//     deep in Postgres or silently rounding.
+const (
+	LedgerScale     int32 = -4
+	ledgerMaxDigits int64 = 19
+)
 
 // NewAmount parses a decimal-as-string into Amount, quantized to
 // LedgerScale. Returns an error for malformed input, NaN/Infinity,
-// or values with more than 4 fractional digits.
+// values with more than 4 fractional digits, or values overflowing NUMERIC(19,4).
 func NewAmount(s string) (Amount, error) {
 	a := Amount{}
 	if _, _, err := a.d.SetString(s); err != nil {
@@ -98,6 +101,9 @@ func NewAmount(s string) (Amount, error) {
 	}
 	if _, err := ledgerCtx.Quantize(&a.d, &a.d, LedgerScale); err != nil {
 		return Amount{}, fmt.Errorf("amount: quantize %q: %w", s, err)
+	}
+	if a.d.NumDigits() > ledgerMaxDigits {
+		return Amount{}, fmt.Errorf("amount: %q exceeds NUMERIC(19,4) max magnitude", s)
 	}
 	return a, nil
 }

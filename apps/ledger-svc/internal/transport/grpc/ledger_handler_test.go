@@ -246,7 +246,7 @@ func TestLedgerHandler_GetTransaction(t *testing.T) {
 	seeded.ID = txID
 
 	t.Run("success", func(t *testing.T) {
-		h.repo.EXPECT().GetTransaction(gomock.Any(), txID).Return(seeded, nil)
+		h.repo.EXPECT().GetTransaction(gomock.Any(), testTenant, txID).Return(seeded, nil)
 
 		resp, err := h.client.GetTransaction(t.Context(), &pb.GetTransactionRequest{Id: txID.String()})
 		require.NoError(t, err)
@@ -264,13 +264,22 @@ func TestLedgerHandler_GetTransaction(t *testing.T) {
 
 	t.Run("missing tx -> NotFound", func(t *testing.T) {
 		missingID := uuid.New()
-		h.repo.EXPECT().GetTransaction(gomock.Any(), missingID).
+		h.repo.EXPECT().GetTransaction(gomock.Any(), testTenant, missingID).
 			Return(nil, domain.ErrTransactionNotFound)
 
 		_, err := h.client.GetTransaction(t.Context(), &pb.GetTransactionRequest{Id: missingID.String()})
 		require.Error(t, err)
 		st, _ := status.FromError(err)
 		require.Equal(t, codes.NotFound, st.Code())
+	})
+
+	t.Run("missing tenant claim -> Unauthenticated", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		direct := transportgrpc.NewLedgerHandler(nil, mocks.NewMockLedgerRepository(ctrl), slog.New(slog.NewTextHandler(io.Discard, nil)))
+		_, err := direct.GetTransaction(t.Context(), &pb.GetTransactionRequest{Id: txID.String()})
+		require.Error(t, err)
+		st, _ := status.FromError(err)
+		require.Equal(t, codes.Unauthenticated, st.Code())
 	})
 }
 

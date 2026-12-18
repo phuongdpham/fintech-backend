@@ -179,19 +179,25 @@ func (r *OutboxRepo) drain(ctx context.Context, selectSQL string, args []any, pu
 	return int(tag.RowsAffected()), nil
 }
 
-// LedgerSumZeroCheck verifies the global double-entry invariant: across
-// all journal entries, SUM(amount) MUST equal zero. A non-zero result
-// means at least one transaction is unbalanced — paging-territory.
-//
-// Returns the actual sum (for the alert payload) and a boolean indicating
-// whether the invariant holds. Used by the reconciler.
+// LedgerSumZeroCheck verifies the double-entry invariant per (tenant_id, currency):
+// every bucket MUST independently sum to zero so offsetting multi-currency or
+// cross-tenant imbalances cannot mask each other.
 func (r *OutboxRepo) LedgerSumZeroCheck(ctx context.Context) (string, bool, error) {
-	var sum string
-	err := r.pool.QueryRow(ctx, `SELECT COALESCE(SUM(amount), 0)::text FROM journal_entries`).Scan(&sum)
+	var tenantID, currency, sum string
+	err := r.pool.QueryRow(ctx, `
+		SELECT tenant_id, currency, SUM(amount)::text
+		FROM journal_entries
+		GROUP BY tenant_id, currency
+		HAVING SUM(amount) != 0
+		ORDER BY tenant_id, currency
+		LIMIT 1`).Scan(&tenantID, &currency, &sum)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "0.0000", true, nil
+	}
 	if err != nil {
 		return "", false, fmt.Errorf("repository: sum-zero check: %w", err)
 	}
-	return sum, sum == "0" || sum == "0.0000", nil
+	return fmt.Sprintf("%s:%s=%s", tenantID, currency, sum), false, nil
 }
 
 // UnbalancedTransactionIDs returns up to limit transaction IDs whose

@@ -58,7 +58,7 @@ type TransferRequest struct {
 // returning another tenant's row. Returns ErrTransactionNotFound if no row.
 type LedgerRepository interface {
 	ExecuteTransfer(ctx context.Context, req TransferRequest) (*Transaction, error)
-	GetTransaction(ctx context.Context, id uuid.UUID) (*Transaction, error)
+	GetTransaction(ctx context.Context, tenantID string, id uuid.UUID) (*Transaction, error)
 	GetTransactionByIdempotencyKey(ctx context.Context, tenantID, key string) (*Transaction, error)
 }
 
@@ -100,4 +100,7 @@ type IdempotencyStore interface {
 	// reusable for non-fingerprinted callers if any ever appear.
 	Acquire(ctx context.Context, key, fingerprint string) (acquired bool, current IdempotencyRecord, err error)
 	SetState(ctx context.Context, key, fingerprint string, state IdempotencyState) error
+	// Delete releases an in-flight slot after a transient/ambiguous failure
+	// so safe retries are not blocked for 24h; PG UNIQUE remains the backstop.
+	Delete(ctx context.Context, key string) error
 }

@@ -57,6 +57,7 @@ func (p SagaPolicy) withDefaults() SagaPolicy {
 type OutboundTransferInput struct {
 	TransferID          uuid.UUID
 	TenantID            string
+	InitiatedBy         string
 	IdempotencyKey      string
 	UserAccountID       uuid.UUID
 	ClearingAccountID   uuid.UUID
@@ -153,6 +154,10 @@ func OutboundBankTransferWorkflow(ctx workflow.Context, in OutboundTransferInput
 	}
 
 	var acts *Activities
+	actorSubject := ""
+	if in.InitiatedBy != "" {
+		actorSubject = "gateway-svc:" + in.InitiatedBy
+	}
 
 	// Phase 1: Reserve (USER -> CLEARING) — bounded fast-fail since funds remain in USER on failure.
 	reserveOpts := workflow.ActivityOptions{
@@ -183,6 +188,7 @@ func OutboundBankTransferWorkflow(ctx workflow.Context, in OutboundTransferInput
 	if err := workflow.ExecuteActivity(reserveCtx, acts.ReserveFunds, LedgerLegInput{
 		TransferID:    in.TransferID,
 		TenantID:      in.TenantID,
+		ActorSubject:  actorSubject,
 		FromAccountID: in.UserAccountID,
 		ToAccountID:   in.ClearingAccountID,
 		Amount:        in.Amount,
@@ -287,6 +293,7 @@ func OutboundBankTransferWorkflow(ctx workflow.Context, in OutboundTransferInput
 			if err := workflow.ExecuteActivity(commitCtx, acts.CommitFunds, LedgerLegInput{
 				TransferID:    in.TransferID,
 				TenantID:      in.TenantID,
+				ActorSubject:  actorSubject,
 				FromAccountID: in.ClearingAccountID,
 				ToAccountID:   in.SettlementAccountID,
 				Amount:        in.Amount,
@@ -316,6 +323,7 @@ func OutboundBankTransferWorkflow(ctx workflow.Context, in OutboundTransferInput
 			if err := workflow.ExecuteActivity(compCtx, acts.CompensateFunds, LedgerLegInput{
 				TransferID:    in.TransferID,
 				TenantID:      in.TenantID,
+				ActorSubject:  actorSubject,
 				FromAccountID: in.ClearingAccountID,
 				ToAccountID:   in.UserAccountID,
 				Amount:        in.Amount,
@@ -353,9 +361,15 @@ func OutboundBankTransferWorkflow(ctx workflow.Context, in OutboundTransferInput
 				}
 				switch ev.Kind {
 				case domain.EventKindManualCommit:
+					if ev.Source != "" {
+						actorSubject = "gateway-svc:ops/" + ev.Source
+					}
 					record("manual.commit_received", map[string]string{"event_id": ev.ID.String(), "source": ev.Source})
 					next = actionCommit
 				case domain.EventKindManualCompensate:
+					if ev.Source != "" {
+						actorSubject = "gateway-svc:ops/" + ev.Source
+					}
 					record("manual.compensate_received", map[string]string{"event_id": ev.ID.String(), "source": ev.Source})
 					next = actionCompensate
 				default:

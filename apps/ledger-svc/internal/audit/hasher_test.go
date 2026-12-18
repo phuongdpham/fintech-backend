@@ -14,14 +14,12 @@ import (
 
 func sampleEvent() domain.AuditEvent {
 	return domain.AuditEvent{
-		AuditEnvelope: domain.AuditEnvelope{
-			TenantID:     "tenant-a",
-			ActorSubject: "alice",
-			ActorSession: "sess-1",
-			RequestID:    "req-001",
-			TraceID:      "0123456789abcdef0123456789abcdef",
-			OccurredAt:   time.Date(2026, 5, 1, 12, 0, 0, 0, time.UTC),
-		},
+		TenantID:      "tenant-a",
+		ActorSubject:  "alice",
+		ActorSession:  "sess-1",
+		RequestID:     "req-001",
+		TraceID:       "0123456789abcdef0123456789abcdef",
+		OccurredAt:    time.Date(2026, 5, 1, 12, 0, 0, 0, time.UTC),
 		AggregateType: domain.AuditAggregateTransaction,
 		AggregateID:   uuid.MustParse("11111111-1111-1111-1111-111111111111"),
 		Operation:     domain.AuditOpTransferExecuted,

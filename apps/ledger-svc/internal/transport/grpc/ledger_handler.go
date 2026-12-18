@@ -77,11 +77,15 @@ func (h *LedgerHandler) GetTransaction(ctx context.Context, req *pb.GetTransacti
 	if req == nil {
 		return nil, asGRPCError(h.log, domain.ErrTransactionNotFound)
 	}
+	tenant := tenantFromClaims(ctx)
+	if tenant == "" {
+		return nil, status.Error(codes.Unauthenticated, "missing or empty tenant claim")
+	}
 	id, err := parseUUID("id", req.GetId())
 	if err != nil {
 		return nil, err
 	}
-	tx, err := h.ledger.GetTransaction(ctx, id)
+	tx, err := h.ledger.GetTransaction(ctx, tenant, id)
 	if err != nil {
 		return nil, asGRPCError(h.log, err)
 	}

@@ -44,6 +44,16 @@ func TestIsUniqueViolation(t *testing.T) {
 	require.False(t, repository.IsUniqueViolation(errors.New("plain")))
 }
 
+func TestIsAccountStatusViolation(t *testing.T) {
+	require.True(t, repository.IsAccountFrozenViolation(newPgError("P0002")))
+	require.True(t, repository.IsAccountFrozenViolation(fmt.Errorf("wrap: %w", newPgError("P0002"))))
+	require.False(t, repository.IsAccountFrozenViolation(newPgError("P0003")))
+
+	require.True(t, repository.IsAccountClosedViolation(newPgError("P0003")))
+	require.True(t, repository.IsAccountClosedViolation(fmt.Errorf("wrap: %w", newPgError("P0003"))))
+	require.False(t, repository.IsAccountClosedViolation(newPgError("P0002")))
+}
+
 // fastConfig keeps tests sub-millisecond and deterministic.
 func fastConfig(maxAttempts int) repository.RetryConfig {
 	return repository.RetryConfig{
@@ -57,7 +67,7 @@ func fastConfig(maxAttempts int) repository.RetryConfig {
 func TestWithRetry_RetriesUntilSuccess(t *testing.T) {
 	calls := 0
 	err := repository.WithRetryOnSerializationFailure(
-		context.Background(),
+		t.Context(),
 		fastConfig(5),
 		func() error {
 			calls++
@@ -74,7 +84,7 @@ func TestWithRetry_RetriesUntilSuccess(t *testing.T) {
 func TestWithRetry_GivesUpAfterMaxAttempts(t *testing.T) {
 	calls := 0
 	err := repository.WithRetryOnSerializationFailure(
-		context.Background(),
+		t.Context(),
 		fastConfig(4),
 		func() error {
 			calls++
@@ -90,7 +100,7 @@ func TestWithRetry_NonSerializationErrorShortCircuits(t *testing.T) {
 	calls := 0
 	sentinel := errors.New("not retryable")
 	err := repository.WithRetryOnSerializationFailure(
-		context.Background(),
+		t.Context(),
 		fastConfig(5),
 		func() error {
 			calls++
@@ -102,7 +112,7 @@ func TestWithRetry_NonSerializationErrorShortCircuits(t *testing.T) {
 }
 
 func TestWithRetry_HonorsContextCancellation(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	calls := 0
 	cfg := repository.RetryConfig{
 		MaxAttempts:    10,
@@ -126,7 +136,7 @@ func TestWithRetry_FirstCallNoBackoff(t *testing.T) {
 	// latency under no contention.
 	start := time.Now()
 	_ = repository.WithRetryOnSerializationFailure(
-		context.Background(),
+		t.Context(),
 		repository.RetryConfig{
 			MaxAttempts:    1,
 			InitialBackoff: 500 * time.Millisecond,

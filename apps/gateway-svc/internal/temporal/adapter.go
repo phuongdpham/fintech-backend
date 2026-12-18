@@ -81,6 +81,7 @@ func (a *WorkflowAdapter) StartWithResult(ctx context.Context, req domain.Outbou
 	input := OutboundTransferInput{
 		TransferID:          transferID,
 		TenantID:            req.TenantID,
+		InitiatedBy:         req.InitiatedBy,
 		IdempotencyKey:      req.IdempotencyKey,
 		UserAccountID:       req.UserAccountID,
 		ClearingAccountID:   req.ClearingAccountID,
@@ -96,8 +97,7 @@ func (a *WorkflowAdapter) StartWithResult(ctx context.Context, req domain.Outbou
 	_, err := a.client.ExecuteWorkflow(ctx, opts, OutboundBankTransferWorkflowName, input)
 	replayed := false
 	if err != nil {
-		var alreadyStarted *serviceerror.WorkflowExecutionAlreadyStarted
-		if !errors.As(err, &alreadyStarted) {
+		if _, ok := errors.AsType[*serviceerror.WorkflowExecutionAlreadyStarted](err); !ok {
 			return StartResult{}, fmt.Errorf("temporal: start workflow: %w", err)
 		}
 		replayed = true
@@ -127,8 +127,7 @@ func (a *WorkflowAdapter) Query(ctx context.Context, id domain.WorkflowID) (doma
 	}
 	val, err := a.client.QueryWorkflow(ctx, id.ID.String(), "", QueryNameState)
 	if err != nil {
-		var notFound *serviceerror.NotFound
-		if errors.As(err, &notFound) {
+		if _, ok := errors.AsType[*serviceerror.NotFound](err); ok {
 			return domain.Snapshot[domain.OutboundBankTransferState]{}, domain.ErrWorkflowNotFound
 		}
 		return domain.Snapshot[domain.OutboundBankTransferState]{}, fmt.Errorf("temporal: query workflow: %w", err)
@@ -158,8 +157,7 @@ func (a *WorkflowAdapter) Signal(ctx context.Context, id domain.WorkflowID, ev d
 	}
 
 	if err := a.client.SignalWorkflow(ctx, id.ID.String(), "", SignalManualResolution, ev); err != nil {
-		var notFound *serviceerror.NotFound
-		if errors.As(err, &notFound) {
+		if _, ok := errors.AsType[*serviceerror.NotFound](err); ok {
 			return domain.ErrWorkflowNotFound
 		}
 		return fmt.Errorf("temporal: signal workflow: %w", err)
@@ -177,8 +175,7 @@ func (a *WorkflowAdapter) Cancel(ctx context.Context, id domain.WorkflowID, reas
 		return domain.ErrCannotCancel
 	}
 	if err := a.client.SignalWorkflow(ctx, id.ID.String(), "", SignalCancel, CancelSignal{Reason: reason}); err != nil {
-		var notFound *serviceerror.NotFound
-		if errors.As(err, &notFound) {
+		if _, ok := errors.AsType[*serviceerror.NotFound](err); ok {
 			return domain.ErrWorkflowNotFound
 		}
 		return fmt.Errorf("temporal: cancel signal: %w", err)
