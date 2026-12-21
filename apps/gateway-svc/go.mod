@@ -12,7 +12,7 @@ require (
 	// fetch from the network and fails.
 	github.com/phuongdpham/fintech/libs/go/proto-gen v0.0.0
 	github.com/stretchr/testify v1.12.1
-	go.temporal.io/api v1.64.5
+	go.temporal.io/api v1.64.6
 	go.temporal.io/sdk v1.53.0
 	google.golang.org/grpc v1.86.0
 	google.golang.org/protobuf v1.36.12
